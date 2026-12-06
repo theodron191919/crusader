@@ -1,6 +1,6 @@
 require('dotenv').config();
 const fs=require('node:fs');
-const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits}=require('discord.js');
+const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
@@ -60,6 +60,29 @@ if(mod.id!==guild.ownerId&&mod.roles.highest.comparePositionTo(member.roles.high
 if(!guild.members.me.permissions.has(perm))return 'I need permission.';if(guild.members.me.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'My role is too low.';
 try{if(action==='ban')await member.ban({reason});else if(action==='softban'){await member.ban({reason,deleteMessageSeconds:86400});await guild.members.unban(user.id,reason);}else if(action==='kick')await member.kick(reason);else if(action==='warn')db.prepare('INSERT INTO warnings(guild_id,user_id,moderator_id,reason,created_at) VALUES(?,?,?,?,?)').run(guild.id,user.id,mod.id,reason,new Date().toISOString());else await member.timeout(duration,reason);
 return ({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return 'Action failed.';}}
+// Welcome message and automatic member role.
+const WELCOME_CHANNEL_ID='1579091400841240747';
+const MEMBER_ROLE_ID='1579131113341714581';
+client.on('guildMemberAdd',async member=>{
+ try{
+  const role=await member.guild.roles.fetch(MEMBER_ROLE_ID);
+  if(role)await member.roles.add(role,'Automatic member role on join');
+  else console.error('Welcome role not found: '+MEMBER_ROLE_ID);
+ }catch(e){console.error('Could not assign welcome role to '+member.user.tag,e);}
+ try{
+  const channel=await member.guild.channels.fetch(WELCOME_CHANNEL_ID);
+  if(!channel||!channel.isTextBased()||!channel.send)throw new Error('Welcome channel not found or is not a text channel.');
+  const section=new SectionBuilder()
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> Hello <@'+member.id+'>! Welcome to <:gflrp:1551727165689827359> **Greater Florida Roleplay**! We’re an RP server built around realism. We’re glad to have you, have fun at GFRP!'))
+   .setButtonAccessory(new ButtonBuilder().setCustomId('crusader_member_count').setLabel(String(member.guild.memberCount)).setStyle(ButtonStyle.Secondary).setDisabled(true));
+  const separator=new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large);
+  const links=new ActionRowBuilder().addComponents(
+   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Information').setEmoji({id:'1551727165689827359',name:'gflrp'}).setURL('https://discord.com/channels/1578491020092641320/1578537565454336070'),
+   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistance').setEmoji('🛟').setURL('https://discord.com/channels/1578491020092641320/1578537591723131000')
+  );
+  await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,separator,links]});
+ }catch(e){console.error('Could not send welcome message for '+member.user.tag,e);}
+});
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
 client.on('interactionCreate',async i=>{
 if(!i.isChatInputCommand()||!i.guild)return;
