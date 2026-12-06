@@ -1,15 +1,19 @@
 require('dotenv').config();
+const fs=require('node:fs');
 const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits}=require('discord.js');
-const Database=require('better-sqlite3');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
-const db=new Database('crusader.sqlite');
-db.exec('CREATE TABLE IF NOT EXISTS warnings(id INTEGER PRIMARY KEY AUTOINCREMENT,guild_id TEXT,user_id TEXT,moderator_id TEXT,reason TEXT,created_at TEXT)');
+
+// Lightweight JSON persistence avoids native SQLite build requirements on hosting panels.
+const WARNINGS_FILE='warnings.json';
+let warnings=[];
+try{if(fs.existsSync(WARNINGS_FILE)){warnings=JSON.parse(fs.readFileSync(WARNINGS_FILE,'utf8'));if(!Array.isArray(warnings))warnings=[];}}catch(e){console.error('Could not read warnings.json; starting with an empty warning list.',e);}
+const db={prepare(){return{run(guild_id,user_id,moderator_id,reason,created_at){warnings.push({id:warnings.length?Math.max(...warnings.map(w=>Number(w.id)||0))+1:1,guild_id,user_id,moderator_id,reason,created_at});fs.writeFileSync(WARNINGS_FILE,JSON.stringify(warnings,null,2));}};}};
 const PREFIX='?',DEFAULT_REASON='No reason provided';
 const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new SlashCommandBuilder().setName(name).setDescription({ban:'Ban a member',softban:'Ban/unban to clear recent messages',kick:'Kick a member',warn:'Warn a member',timeout:'Timeout a member'}[name]).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason'));if(name==='timeout')c.addStringOption(o=>o.setName('duration').setDescription('e.g. 10m, 2h, 1d').setRequired(true));return c.toJSON();});
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
-const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?commands\nSlash commands also work.';
-function parseDur(s){const re=/(\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
+const help='**Crusader commands**\\n?ban @user [reason]\\n?softban @user [reason]\\n?kick @user [reason]\\n?warn @user [reason]\\n?timeout @user 10m [reason]\\n?commands\\nSlash commands also work.';
+function parseDur(s){const re=/(\\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
 async function run(guild,mod,user,action,reason,duration){const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return '<:noaccess:1572431972331032600> Member not found.';if(user.id===mod.id)return '<:no:1572431978140274868> Can’t moderate yourself.';if(user.id===guild.ownerId)return '<:lock:1572431974184915075> Server owner is protected.';
 const perm=action==='ban'||action==='softban'?PermissionFlagsBits.BanMembers:action==='kick'?PermissionFlagsBits.KickMembers:PermissionFlagsBits.ModerateMembers;
@@ -19,5 +23,5 @@ try{if(action==='ban')await member.ban({reason});else if(action==='softban'){awa
 return '<:yes:1573444444810776656> '+({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return '<:wrench:1572431987724132475> Action failed.';}}
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);try{await client.application.commands.set(cmds);}catch(e){console.error('Command sync error',e);}});
 client.on('interactionCreate',async i=>{if(!i.isChatInputCommand())return;if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});const u=i.options.getUser('user'),r=i.options.getString('reason')||DEFAULT_REASON;let d;if(i.commandName==='timeout'){d=parseDur(i.options.getString('duration'));if(!d)return i.reply({content:'<:no:1572431978140274868> Invalid duration (max 28 days).',ephemeral:true});}const reply=await run(i.guild,i.member,u,i.commandName,r,d);return i.reply({content:reply,ephemeral:true});});
-client.on('messageCreate',async m=>{if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();if(c==='commands'||c==='help')return m.reply(help);if(!['ban','softban','kick','warn','timeout'].includes(c))return;const u=m.mentions.users.first();if(!u)return m.reply('<:question:1572432008167166024> Mention a member.');let d;if(c==='timeout'){d=parseDur(a[0]||'');if(!d)return m.reply('<:no:1572431978140274868> Invalid duration (max 28 days).');a.shift();}return m.reply(await run(m.guild,m.member,u,c,a.join(' ')||DEFAULT_REASON,d));});
+client.on('messageCreate',async m=>{if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;const a=m.content.slice(1).trim().split(/\\s+/),c=(a.shift()||'').toLowerCase();if(c==='commands'||c==='help')return m.reply(help);if(!['ban','softban','kick','warn','timeout'].includes(c))return;const u=m.mentions.users.first();if(!u)return m.reply('<:question:1572432008167166024> Mention a member.');let d;if(c==='timeout'){d=parseDur(a[0]||'');if(!d)return m.reply('<:no:1572431978140274868> Invalid duration (max 28 days).');a.shift();}return m.reply(await run(m.guild,m.member,u,c,a.join(' ')||DEFAULT_REASON,d));});
 client.login(process.env.DISCORD_TOKEN);
