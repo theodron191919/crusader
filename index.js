@@ -4,6 +4,43 @@ const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
+// Role IDs are the source of staff command access. Add future commands to COMMAND_ACCESS.
+const ROLES={
+ owner:'1578903614850605106',
+ directive:'1578903945575669790',
+ shr:'1578904245015683082',
+ hr:'1578904606791176233',
+ admin:'1578904869832626247',
+ gameStaff:'1579105161027133501'
+};
+const ROLE_GROUPS={
+ owner:[ROLES.owner],
+ directive:[ROLES.owner,ROLES.directive],
+ shr:[ROLES.owner,ROLES.directive,ROLES.shr],
+ hr:[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr],
+ admin:[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr,ROLES.admin],
+ gameStaff:[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr,ROLES.admin,ROLES.gameStaff]
+};
+const COMMAND_ACCESS={
+ ban:ROLE_GROUPS.shr,
+ softban:ROLE_GROUPS.shr,
+ kick:ROLE_GROUPS.hr,
+ warn:ROLE_GROUPS.hr,
+ timeout:ROLE_GROUPS.hr,
+ emojiadd:ROLE_GROUPS.owner,
+ emojilist:ROLE_GROUPS.gameStaff,
+ promote:ROLE_GROUPS.hr,
+ infract:ROLE_GROUPS.hr,
+ erlcAdmin:ROLE_GROUPS.directive,
+ erlcUnadmin:ROLE_GROUPS.directive,
+ erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
+ erlcBasic:ROLE_GROUPS.gameStaff
+};
+function canRunCommand(member,command){
+ const allowed=COMMAND_ACCESS[command];
+ return !!(member&&allowed&&member.roles&&member.roles.cache&&allowed.some(id=>member.roles.cache.has(id)));
+}
+
 // Lightweight JSON persistence avoids native SQLite build requirements on hosting panels.
 const WARNINGS_FILE='warnings.json';
 let warnings=[];
@@ -14,20 +51,23 @@ const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new Slas
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
-const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd\n?emojilist\n?commands\nSlash commands also work.';
-function parseDur(s){const re=/(\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
+const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
+function parseDur(s){const re=/(\\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
-async function run(guild,mod,user,action,reason,duration){const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return 'Member not found.';if(user.id===mod.id)return 'You can’t moderate yourself.';if(user.id===guild.ownerId)return 'Can’t moderate the server owner.';
+async function run(guild,mod,user,action,reason,duration){if(!canRunCommand(mod,action))return 'You don’t have access to that command.';const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return 'Member not found.';if(user.id===mod.id)return 'You can’t moderate yourself.';if(user.id===guild.ownerId)return 'Can’t moderate the server owner.';
 const perm=action==='ban'||action==='softban'?PermissionFlagsBits.BanMembers:action==='kick'?PermissionFlagsBits.KickMembers:PermissionFlagsBits.ModerateMembers;
-if(!mod.permissions.has(perm))return 'No permission.';if(mod.id!==guild.ownerId&&mod.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'Your role is too low.';
+if(mod.id!==guild.ownerId&&mod.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'Your role is too low.';
 if(!guild.members.me.permissions.has(perm))return 'I need permission.';if(guild.members.me.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'My role is too low.';
 try{if(action==='ban')await member.ban({reason});else if(action==='softban'){await member.ban({reason,deleteMessageSeconds:86400});await guild.members.unban(user.id,reason);}else if(action==='kick')await member.kick(reason);else if(action==='warn')db.prepare('INSERT INTO warnings(guild_id,user_id,moderator_id,reason,created_at) VALUES(?,?,?,?,?)').run(guild.id,user.id,mod.id,reason,new Date().toISOString());else await member.timeout(duration,reason);
 return ({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return 'Action failed.';}}
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
 client.on('interactionCreate',async i=>{
 if(!i.isChatInputCommand()||!i.guild)return;
+const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
+if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
 if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
 if(i.commandName==='emojilist'){
+if(!canRunCommand(mod,'emojilist'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
 const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
 if(!pool.length)return i.reply({content:'No emojis found.',ephemeral:true});
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
@@ -37,7 +77,7 @@ if(chunk){if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await
 return;
 }
 if(i.commandName==='emojiadd'){
-if(!i.memberPermissions.has(PermissionFlagsBits.ManageGuildExpressions))return i.reply({content:'You need Manage Expressions.',ephemeral:true});
+if(!canRunCommand(mod,'emojiadd'))return i.reply({content:'Only the Ownership Team can use this command.',ephemeral:true});
 if(!i.guild.members.me.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return i.reply({content:'I need Manage Expressions.',ephemeral:true});
 await i.deferReply({ephemeral:true});
 const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
@@ -49,24 +89,25 @@ return i.editReply('Added '+added+' emojis. Skipped '+skipped+'.');
 }
 const u=i.options.getUser('user'),r=i.options.getString('reason')||DEFAULT_REASON;let d;
 if(i.commandName==='timeout'){d=parseDur(i.options.getString('duration'));if(!d)return i.reply({content:'Invalid duration (max 28 days).',ephemeral:true});}
-const reply=await run(i.guild,i.member,u,i.commandName,r,d);
+const reply=await run(i.guild,mod,u,i.commandName,r,d);
 return i.reply({content:reply,ephemeral:true});
 });
 client.on('messageCreate',async m=>{
 if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;
-const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();
+const a=m.content.slice(1).trim().split(/\\s+/),c=(a.shift()||'').toLowerCase();
 if(c==='commands'||c==='help')return m.reply(help);
 if(c==='emojilist'){
+if(!canRunCommand(m.member,'emojilist'))return m.reply('You don’t have access to that command.');
 const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
 if(!pool.length)return m.reply('No emojis found.');
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
-for(const line of lines){if((chunk+'\n'+line).length>1900){await m.reply(chunk);chunk='';}chunk+=(chunk?'\n':'')+line;}
+for(const line of lines){if((chunk+'\\n'+line).length>1900){await m.reply(chunk);chunk='';}chunk+=(chunk?'\\n':'')+line;}
 if(chunk)await m.reply(chunk);
 return;
 }
 if(c==='emojiadd'){
-if(!m.member.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('You need Manage Expressions.');
+if(!canRunCommand(m.member,'emojiadd'))return m.reply('Only the Ownership Team can use this command.');
 if(!m.guild.members.me.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('I need Manage Expressions.');
 const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
 if(!pool.length)return m.reply('No emojis found.');
