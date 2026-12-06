@@ -12,6 +12,8 @@ const db={prepare(){return{run(guild_id,user_id,moderator_id,reason,created_at){
 const PREFIX='?',DEFAULT_REASON='No reason provided';
 const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new SlashCommandBuilder().setName(name).setDescription({ban:'Ban a member',softban:'Ban/unban to clear recent messages',kick:'Kick a member',warn:'Warn a member',timeout:'Timeout a member'}[name]).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason'));if(name==='timeout')c.addStringOption(o=>o.setName('duration').setDescription('e.g. 10m, 2h, 1d').setRequired(true));return c.toJSON();});
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
+cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
+cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -21,8 +23,35 @@ if(!mod.permissions.has(perm))return 'No permission.';if(mod.id!==guild.ownerId&
 if(!guild.members.me.permissions.has(perm))return 'I need permission.';if(guild.members.me.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'My role is too low.';
 try{if(action==='ban')await member.ban({reason});else if(action==='softban'){await member.ban({reason,deleteMessageSeconds:86400});await guild.members.unban(user.id,reason);}else if(action==='kick')await member.kick(reason);else if(action==='warn')db.prepare('INSERT INTO warnings(guild_id,user_id,moderator_id,reason,created_at) VALUES(?,?,?,?,?)').run(guild.id,user.id,mod.id,reason,new Date().toISOString());else await member.timeout(duration,reason);
 return ({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return 'Action failed.';}}
-client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);try{await client.application.commands.set(cmds);}catch(e){console.error('Command sync error',e);}});
-client.on('interactionCreate',async i=>{if(!i.isChatInputCommand())return;if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});const u=i.options.getUser('user'),r=i.options.getString('reason')||DEFAULT_REASON;let d;if(i.commandName==='timeout'){d=parseDur(i.options.getString('duration'));if(!d)return i.reply({content:'<:no:1572431978140274868> Invalid duration (max 28 days).',ephemeral:true});}const reply=await run(i.guild,i.member,u,i.commandName,r,d);return i.reply({content:reply,ephemeral:true});});
+client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
+client.on('interactionCreate',async i=>{
+if(!i.isChatInputCommand()||!i.guild)return;
+if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
+if(i.commandName==='emojilist'){
+const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
+if(!pool.length)return i.reply({content:'No emojis found.',ephemeral:true});
+const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
+let chunk='';
+for(const line of lines){if((chunk+'\\n'+line).length>1900){if(!chunk){chunk=line;continue;}if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});chunk='';}chunk+=(chunk?'\\n':'')+line;}
+if(chunk){if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});}
+return;
+}
+if(i.commandName==='emojiadd'){
+if(!i.memberPermissions.has(PermissionFlagsBits.ManageGuildExpressions))return i.reply({content:'You need Manage Expressions.',ephemeral:true});
+if(!i.guild.members.me.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return i.reply({content:'I need Manage Expressions.',ephemeral:true});
+await i.deferReply({ephemeral:true});
+const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
+if(!pool.length)return i.editReply('No emojis found.');
+const existing=new Set(i.guild.emojis.cache.map(e=>e.name));
+let added=0,skipped=0;
+for(const emoji of pool){if(existing.has(emoji.name)){skipped++;continue;}try{await i.guild.emojis.create({attachment:emoji.imageURL(),name:emoji.name,reason:'Added with Crusader /emojiadd'});existing.add(emoji.name);added++;}catch(e){skipped++;console.error('Could not add emoji '+emoji.name,e.message);}}
+return i.editReply('Added '+added+' emojis. Skipped '+skipped+'.');
+}
+const u=i.options.getUser('user'),r=i.options.getString('reason')||DEFAULT_REASON;let d;
+if(i.commandName==='timeout'){d=parseDur(i.options.getString('duration'));if(!d)return i.reply({content:'Invalid duration (max 28 days).',ephemeral:true});}
+const reply=await run(i.guild,i.member,u,i.commandName,r,d);
+return i.reply({content:reply,ephemeral:true});
+});
 client.on('messageCreate',async m=>{
 if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;
 const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();
