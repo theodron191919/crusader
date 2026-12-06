@@ -83,14 +83,13 @@ client.on('guildMemberAdd',async member=>{
   const channel=await member.guild.channels.fetch(WELCOME_CHANNEL_ID);
   if(!channel||!channel.isTextBased()||!channel.send)throw new Error('Welcome channel not found or is not a text channel.');
   const section=new SectionBuilder()
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> Hello <@'+member.id+'>! Welcome to <:gflrp:1551727165689827359> **Greater Florida Roleplay**! We’re an RP server built around realism. We’re glad to have you, have fun at GFRP!'))
-   .setButtonAccessory(new ButtonBuilder().setCustomId('crusader_member_count').setLabel(String(member.guild.memberCount)).setStyle(ButtonStyle.Secondary).setDisabled(true));
-  const separator=new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large);
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('*<:unknown:1572431998578987129> Hello <@'+member.id+'>! Welcome to <:gflrp:1551727165689827359> **Greater Florida Roleplay**! We’re an RP server built around realism. We’re glad to have you, have fun at GFRP.*'))
+   .setButtonAccessory(new ButtonBuilder().setCustomId('crusader_member_count').setLabel(String(member.guild.memberCount)).setEmoji({id:'1572431996804669450',name:'unknown'}).setStyle(ButtonStyle.Secondary).setDisabled(true));
   const links=new ActionRowBuilder().addComponents(
    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Information').setEmoji({id:'1551727165689827359',name:'gflrp'}).setURL('https://discord.com/channels/1578491020092641320/1578537565454336070'),
    new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistance').setEmoji('🛟').setURL('https://discord.com/channels/1578491020092641320/1578537591723131000')
   );
-  await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,separator,links]});
+  await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,links]});
  }catch(e){console.error('Could not send welcome message for '+member.user.tag,e);}
 });
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
