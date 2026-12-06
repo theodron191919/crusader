@@ -15,13 +15,46 @@ cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show com
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
-async function run(guild,mod,user,action,reason,duration){const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return '<:noaccess:1572431972331032600> Member not found.';if(user.id===mod.id)return '<:no:1572431978140274868> Can’t moderate yourself.';if(user.id===guild.ownerId)return '<:lock:1572431974184915075> Server owner is protected.';
+async function run(guild,mod,user,action,reason,duration){const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return 'Member not found.';if(user.id===mod.id)return 'You can’t moderate yourself.';if(user.id===guild.ownerId)return 'Can’t moderate the server owner.';
 const perm=action==='ban'||action==='softban'?PermissionFlagsBits.BanMembers:action==='kick'?PermissionFlagsBits.KickMembers:PermissionFlagsBits.ModerateMembers;
-if(!mod.permissions.has(perm))return '<:noaccess:1572431972331032600> No permission.';if(mod.id!==guild.ownerId&&mod.roles.highest.comparePositionTo(member.roles.highest)<=0)return '<:lock:1572431974184915075> Your role must be higher.';
-if(!guild.members.me.permissions.has(perm))return '<:wrench:1572431987724132475> I need permission.';if(guild.members.me.roles.highest.comparePositionTo(member.roles.highest)<=0)return '<:lock:1572431974184915075> My role must be higher.';
+if(!mod.permissions.has(perm))return 'No permission.';if(mod.id!==guild.ownerId&&mod.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'Your role is too low.';
+if(!guild.members.me.permissions.has(perm))return 'I need permission.';if(guild.members.me.roles.highest.comparePositionTo(member.roles.highest)<=0)return 'My role is too low.';
 try{if(action==='ban')await member.ban({reason});else if(action==='softban'){await member.ban({reason,deleteMessageSeconds:86400});await guild.members.unban(user.id,reason);}else if(action==='kick')await member.kick(reason);else if(action==='warn')db.prepare('INSERT INTO warnings(guild_id,user_id,moderator_id,reason,created_at) VALUES(?,?,?,?,?)').run(guild.id,user.id,mod.id,reason,new Date().toISOString());else await member.timeout(duration,reason);
-return '<:yes:1573444444810776656> '+({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return '<:wrench:1572431987724132475> Action failed.';}}
+return ({ban:'Banned',softban:'Softbanned',kick:'Kicked',warn:'Warned',timeout:'Timed out'}[action])+' '+user.tag+(action==='timeout'?' for '+durText(duration):'')+'.';}catch(e){console.error(e);return 'Action failed.';}}
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);try{await client.application.commands.set(cmds);}catch(e){console.error('Command sync error',e);}});
 client.on('interactionCreate',async i=>{if(!i.isChatInputCommand())return;if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});const u=i.options.getUser('user'),r=i.options.getString('reason')||DEFAULT_REASON;let d;if(i.commandName==='timeout'){d=parseDur(i.options.getString('duration'));if(!d)return i.reply({content:'<:no:1572431978140274868> Invalid duration (max 28 days).',ephemeral:true});}const reply=await run(i.guild,i.member,u,i.commandName,r,d);return i.reply({content:reply,ephemeral:true});});
-client.on('messageCreate',async m=>{if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();if(c==='commands'||c==='help')return m.reply(help);if(!['ban','softban','kick','warn','timeout'].includes(c))return;const u=m.mentions.users.first();if(!u)return m.reply('<:question:1572432008167166024> Mention a member.');let d;if(c==='timeout'){d=parseDur(a[0]||'');if(!d)return m.reply('<:no:1572431978140274868> Invalid duration (max 28 days).');a.shift();}return m.reply(await run(m.guild,m.member,u,c,a.join(' ')||DEFAULT_REASON,d));});
+client.on('messageCreate',async m=>{
+if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;
+const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();
+if(c==='commands'||c==='help')return m.reply(help);
+if(c==='emojilist'){
+const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
+if(!pool.length)return m.reply('No emojis found.');
+const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
+let chunk='';
+for(const line of lines){if((chunk+'\n'+line).length>1900){await m.reply(chunk);chunk='';}chunk+=(chunk?'\n':'')+line;}
+if(chunk)await m.reply(chunk);
+return;
+}
+if(c==='emojiadd'){
+if(!m.member.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('You need Manage Expressions.');
+if(!m.guild.members.me.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('I need Manage Expressions.');
+const pool=[...new Map(client.guilds.cache.flatMap(g=>[...g.emojis.cache.values()]).map(e=>[e.id,e])).values()];
+if(!pool.length)return m.reply('No emojis found.');
+const existing=new Set(m.guild.emojis.cache.map(e=>e.name));
+let added=0,skipped=0;
+for(const emoji of pool){
+if(existing.has(emoji.name)){skipped++;continue;}
+try{await m.guild.emojis.create({attachment:emoji.imageURL(),name:emoji.name,reason:'Added with Crusader ?emojiadd'});existing.add(emoji.name);added++;}
+catch(e){skipped++;console.error('Could not add emoji '+emoji.name,e.message);}
+}
+return m.reply('Added '+added+' emojis. Skipped '+skipped+'.');
+}
+if(!['ban','softban','kick','warn','timeout'].includes(c))return;
+const u=m.mentions.users.first();
+if(!u)return m.reply('Mention a member.');
+let d;
+if(c==='timeout'){d=parseDur(a[0]||'');if(!d)return m.reply('Invalid duration (max 28 days).');a.shift();}
+return m.reply(await run(m.guild,m.member,u,c,a.join(' ')||DEFAULT_REASON,d));
+});
 client.login(process.env.DISCORD_TOKEN);
