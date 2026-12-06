@@ -52,7 +52,7 @@ cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show com
 cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
-function parseDur(s){const re=/(\\d+)(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
+function parseDur(s){const re=/(\d+(s|m|h|d|w)/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
 async function run(guild,mod,user,action,reason,duration){if(!canRunCommand(mod,action))return 'You don’t have access to that command.';const member=await guild.members.fetch(user.id).catch(()=>null);if(!member)return 'Member not found.';if(user.id===mod.id)return 'You can’t moderate yourself.';if(user.id===guild.ownerId)return 'Can’t moderate the server owner.';
 const perm=action==='ban'||action==='softban'?PermissionFlagsBits.BanMembers:action==='kick'?PermissionFlagsBits.KickMembers:PermissionFlagsBits.ModerateMembers;
@@ -94,7 +94,7 @@ return i.reply({content:reply,ephemeral:true});
 });
 client.on('messageCreate',async m=>{
 if(m.author.bot||!m.guild||!m.content.startsWith(PREFIX))return;
-const a=m.content.slice(1).trim().split(/\\s+/),c=(a.shift()||'').toLowerCase();
+const a=m.content.slice(1).trim().split(/\s+/),c=(a.shift()||'').toLowerCase();
 if(c==='commands'||c==='help')return m.reply(help);
 if(c==='emojilist'){
 if(!canRunCommand(m.member,'emojilist'))return m.reply('You don’t have access to that command.');
