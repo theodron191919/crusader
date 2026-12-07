@@ -119,7 +119,7 @@ if(i.commandName==='promote'){
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> GFRP - Promotion<:672829lightredstar:1579591467620376683>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The FSRP team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The HR team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
   await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
