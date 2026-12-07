@@ -40,15 +40,9 @@ function canRunCommand(member,command){
  const allowed=COMMAND_ACCESS[command];
  return !!(member&&allowed&&member.roles&&member.roles.cache&&allowed.some(id=>member.roles.cache.has(id)));
 }
-async function getEmojiPool(){
- const found=new Map();
- for(const guild of client.guilds.cache.values()){
-  try{
-   const emojis=await guild.emojis.fetch();
-   for(const emoji of emojis.values())found.set(emoji.id,emoji);
-  }catch(e){console.error('Could not fetch emojis from '+guild.name+':',e.message);}
- }
- return [...found.values()];
+async function getApplicationEmojiPool(){
+ const emojis=await client.application.emojis.fetch();
+ return [...emojis.values()];
 }
 
 // Lightweight JSON persistence avoids native SQLite build requirements on hosting panels.
@@ -100,8 +94,8 @@ if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:
 if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
 if(i.commandName==='emojilist'){
 if(!canRunCommand(mod,'emojilist'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
-const pool=await getEmojiPool();
-if(!pool.length)return i.reply({content:'No emojis found.',ephemeral:true});
+const pool=await getApplicationEmojiPool();
+if(!pool.length)return i.reply({content:'No saved application emojis found for Crusader.',ephemeral:true});
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
 for(const line of lines){if((chunk+'\\n'+line).length>1900){if(!chunk){chunk=line;continue;}if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});chunk='';}chunk+=(chunk?'\\n':'')+line;}
@@ -113,8 +107,8 @@ if(!canRunCommand(mod,'emojiadd'))return i.reply({content:'Only the Ownership Te
 const botMember=await i.guild.members.fetchMe();
 if(!botMember.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return i.reply({content:'I need Manage Expressions permission in this server.',ephemeral:true});
 await i.deferReply({ephemeral:true});
-const pool=await getEmojiPool();
-if(!pool.length)return i.editReply('No emojis found.');
+const pool=await getApplicationEmojiPool();
+if(!pool.length)return i.editReply('No saved application emojis found for Crusader.');
 const targetEmojis=await i.guild.emojis.fetch();
 const existing=new Set(targetEmojis.map(e=>e.name));
 let added=0,skipped=0;
@@ -133,8 +127,8 @@ if(c==='commands'||c==='help')return m.reply(help);
 if(c==='emojilist'){
 try{
 if(!canRunCommand(m.member,'emojilist'))return m.reply('You don’t have access to that command.');
-const pool=await getEmojiPool();
-if(!pool.length)return m.reply("I couldn't find any emojis in the servers Crusader is in.");
+const pool=await getApplicationEmojiPool();
+if(!pool.length)return m.reply("I couldn't find any saved application emojis for Crusader.");
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
 for(const line of lines){if((chunk+'\\n'+line).length>1900&&chunk){await m.reply(chunk);chunk='';}chunk+=(chunk?'\\n':'')+line;}
@@ -147,8 +141,8 @@ try{
 if(!canRunCommand(m.member,'emojiadd'))return m.reply('Only the Ownership Team can use this command.');
 const botMember=await m.guild.members.fetchMe();
 if(!botMember.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('I need Manage Expressions permission in this server.');
-const pool=await getEmojiPool();
-if(!pool.length)return m.reply("I couldn't find any emojis in the servers Crusader is in.");
+const pool=await getApplicationEmojiPool();
+if(!pool.length)return m.reply("I couldn't find any saved application emojis for Crusader.");
 const targetEmojis=await m.guild.emojis.fetch();
 const existing=new Set(targetEmojis.map(e=>e.name));
 let added=0,skipped=0;
