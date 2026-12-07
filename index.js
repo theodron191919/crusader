@@ -134,7 +134,7 @@ if(c==='emojilist'){
 try{
 if(!canRunCommand(m.member,'emojilist'))return m.reply('You don’t have access to that command.');
 const pool=await getEmojiPool();
-if(!pool.length)return m.reply('I couldn't find any emojis in the servers Crusader is in.');
+if(!pool.length)return m.reply("I couldn't find any emojis in the servers Crusader is in.");
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
 for(const line of lines){if((chunk+'\\n'+line).length>1900&&chunk){await m.reply(chunk);chunk='';}chunk+=(chunk?'\\n':'')+line;}
@@ -148,7 +148,7 @@ if(!canRunCommand(m.member,'emojiadd'))return m.reply('Only the Ownership Team c
 const botMember=await m.guild.members.fetchMe();
 if(!botMember.permissions.has(PermissionFlagsBits.ManageGuildExpressions))return m.reply('I need Manage Expressions permission in this server.');
 const pool=await getEmojiPool();
-if(!pool.length)return m.reply('I couldn't find any emojis in the servers Crusader is in.');
+if(!pool.length)return m.reply("I couldn't find any emojis in the servers Crusader is in.");
 const targetEmojis=await m.guild.emojis.fetch();
 const existing=new Set(targetEmojis.map(e=>e.name));
 let added=0,skipped=0;
