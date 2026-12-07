@@ -1,6 +1,6 @@
 require('dotenv').config();
 const fs=require('node:fs');
-const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
+const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ContainerBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
@@ -55,6 +55,7 @@ const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new Slas
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
+cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -92,6 +93,40 @@ if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
 if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
+if(i.commandName==='promote'){
+ if(!canRunCommand(mod,'promote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ await i.deferReply({ephemeral:true});
+ const user=i.options.getUser('user');
+ const selectedRole=i.options.getRole('new_rank');
+ const reason=i.options.getString('reason');
+ const notes=i.options.getString('notes')||'None';
+ if(user.id===i.user.id)return i.editReply('You cannot promote yourself.');
+ const target=await i.guild.members.fetch(user.id).catch(()=>null);
+ if(!target)return i.editReply('Member not found in this server.');
+ const role=await i.guild.roles.fetch(selectedRole.id).catch(()=>null);
+ if(!role)return i.editReply('The selected role could not be found.');
+ if(role.managed||role.id===i.guild.id)return i.editReply('That role cannot be assigned by the bot.');
+ const botMember=await i.guild.members.fetchMe();
+ if(!botMember.permissions.has(PermissionFlagsBits.ManageRoles))return i.editReply('I need Manage Roles permission to assign promotions.');
+ if(botMember.roles.highest.comparePositionTo(role)<=0)return i.editReply('My highest role must be above the selected rank role.');
+ if(i.user.id!==i.guild.ownerId&&mod.roles.highest.comparePositionTo(role)<=0)return i.editReply('Your highest role must be above the selected rank role.');
+ const channel=await client.channels.fetch('1578552112894185673').catch(()=>null);
+ if(!channel||!channel.isTextBased()||!channel.send)return i.editReply('The promotion announcement channel could not be found.');
+ if(channel.guildId!==i.guild.id)return i.editReply('Run this command in the server that owns the promotion announcement channel.');
+ try{
+  await target.roles.add(role,'Promotion issued by '+i.user.tag+': '+reason);
+  const card=new ContainerBuilder()
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> FSRP - Promotion<:672829lightredstar:1579591467620376683>'))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The FSRP team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\\n\\n**New Rank:** <@&'+role.id+'>\\n\\n**Reason:** '+reason+'\\n\\n**Notes:** '+notes));
+  await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
+  return i.editReply('Promoted '+user.tag+' to '+role.name+' and posted the announcement.');
+ }catch(e){console.error('Promotion command failed:',e);return i.editReply('The promotion could not be completed. Check the bot logs.');}
+}
+
 if(i.commandName==='emojilist'){
 if(!canRunCommand(mod,'emojilist'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
 const pool=await getApplicationEmojiPool();
