@@ -121,7 +121,7 @@ if(i.commandName==='promote'){
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The FSRP team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\\n\\n**New Rank:** <@&'+role.id+'>\\n\\n**Reason:** '+reason+'\\n\\n**Notes:** '+notes));
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
   await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
   return i.editReply('Promoted '+user.tag+' to '+role.name+' and posted the announcement.');
  }catch(e){console.error('Promotion command failed:',e);return i.editReply('The promotion could not be completed. Check the bot logs.');}
@@ -133,7 +133,7 @@ const pool=await getApplicationEmojiPool();
 if(!pool.length)return i.reply({content:'No saved application emojis found for Crusader.',ephemeral:true});
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
-for(const line of lines){if((chunk+'\\n'+line).length>1900){if(!chunk){chunk=line;continue;}if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});chunk='';}chunk+=(chunk?'\\n':'')+line;}
+for(const line of lines){if((chunk+'\n'+line).length>1900){if(!chunk){chunk=line;continue;}if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});chunk='';}chunk+=(chunk?'\n':'')+line;}
 if(chunk){if(!i.replied)await i.reply({content:chunk,ephemeral:true});else await i.followUp({content:chunk,ephemeral:true});}
 return;
 }
@@ -166,7 +166,7 @@ const pool=await getApplicationEmojiPool();
 if(!pool.length)return m.reply("I couldn't find any saved application emojis for Crusader.");
 const lines=pool.map(e=>e.toString()+' `'+e.name+'`');
 let chunk='';
-for(const line of lines){if((chunk+'\\n'+line).length>1900&&chunk){await m.reply(chunk);chunk='';}chunk+=(chunk?'\\n':'')+line;}
+for(const line of lines){if((chunk+'\n'+line).length>1900&&chunk){await m.reply(chunk);chunk='';}chunk+=(chunk?'\n':'')+line;}
 if(chunk)await m.reply(chunk);
 }catch(e){console.error('Prefix emojilist failed:',e);await m.reply('I couldn’t load the emoji list. Check the bot logs.').catch(()=>{});}
 return;
