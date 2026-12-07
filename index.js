@@ -117,7 +117,7 @@ if(i.commandName==='promote'){
   await target.roles.add(role,'Promotion issued by '+i.user.tag+': '+reason);
   const card=new ContainerBuilder()
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> FSRP - Promotion<:672829lightredstar:1579591467620376683>'))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> GFRP - Promotion<:672829lightredstar:1579591467620376683>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The FSRP team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
