@@ -169,9 +169,13 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Hello. Sadly, the HR team has decided to issue you an infraction. This is because you committed misconduct. We need to issue discipline to make sure the server is fair, fun, and equal. Please refrain from arguing about your infraction.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
-  await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
+  await channel.send('<@'+user.id+'>');
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
+  await channel.send(announcement);
+  let dmSent=true;
+  try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM infraction to '+user.tag,dmError);}
   if(thirdStrike)await channel.send('<@'+user.id+'> You have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.');
-  return i.editReply('Issued '+punishment+' to '+user.tag+(convertedWarning?' (three warnings cleared and converted into a strike).':'')+(thirdStrike?' The 24-hour appeal notice was sent.':'') );
+  return i.editReply('Issued '+punishment+' to '+user.tag+(convertedWarning?' (three warnings cleared and converted into a strike).':'')+(thirdStrike?' The 24-hour appeal notice was sent.':'')+(dmSent?' A copy was sent by DM.':' Could not DM the user; their privacy settings may block messages.'));
  }catch(e){console.error('Infraction command failed:',e);return i.editReply('The infraction could not be completed. Check the bot logs.');}
 }
 if(i.commandName==='promote'){
@@ -203,8 +207,12 @@ if(i.commandName==='promote'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The HR team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
-  await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
-  return i.editReply('Promoted '+user.tag+' to '+role.name+' and posted the announcement.');
+  await channel.send('<@'+user.id+'>');
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
+  await channel.send(announcement);
+  let dmSent=true;
+  try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM promotion to '+user.tag,dmError);}
+  return i.editReply('Promoted '+user.tag+' to '+role.name+' and posted the announcement.'+(dmSent?' A copy was sent by DM.':' Could not DM the user; their privacy settings may block messages.'));
  }catch(e){console.error('Promotion command failed:',e);return i.editReply('The promotion could not be completed. Check the bot logs.');}
 }
 
