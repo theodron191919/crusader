@@ -38,6 +38,7 @@ const COMMAND_ACCESS={
  emojilist:ROLE_GROUPS.gameStaff,
  promote:ROLE_GROUPS.hr,
  infract:ROLE_GROUPS.hr,
+ ssuvote:ROLE_GROUPS.directive,
  erlcAdmin:ROLE_GROUPS.directive,
  erlcUnadmin:ROLE_GROUPS.directive,
  erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
@@ -57,6 +58,10 @@ const WARNINGS_FILE='warnings.json';
 let warnings=[];
 try{if(fs.existsSync(WARNINGS_FILE)){warnings=JSON.parse(fs.readFileSync(WARNINGS_FILE,'utf8'));if(!Array.isArray(warnings))warnings=[];}}catch(e){console.error('Could not read warnings.json; starting with an empty warning list.',e);}
 const db={prepare(){return{run(guild_id,user_id,moderator_id,reason,created_at){warnings.push({id:warnings.length?Math.max(...warnings.map(w=>Number(w.id)||0))+1:1,guild_id,user_id,moderator_id,reason,created_at});fs.writeFileSync(WARNINGS_FILE,JSON.stringify(warnings,null,2));}};}};
+const SSU_VOTES_FILE='ssu-votes.json';
+let ssuVotes={};
+try{if(fs.existsSync(SSU_VOTES_FILE)){ssuVotes=JSON.parse(fs.readFileSync(SSU_VOTES_FILE,'utf8'));if(!ssuVotes||typeof ssuVotes!=='object'||Array.isArray(ssuVotes))ssuVotes={};}}catch(e){console.error('Could not read ssu-votes.json; starting with empty SSU votes.',e);}
+function saveSsuVotes(){fs.writeFileSync(SSU_VOTES_FILE,JSON.stringify(ssuVotes,null,2));}
 const PREFIX='?',DEFAULT_REASON='No reason provided';
 const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new SlashCommandBuilder().setName(name).setDescription({ban:'Ban a member',softban:'Ban/unban to clear recent messages',kick:'Kick a member',warn:'Warn a member',timeout:'Timeout a member'}[name]).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true));if(name==='timeout')c.addStringOption(o=>o.setName('duration').setDescription('e.g. 10m, 2h, 1d').setRequired(true));c.addStringOption(o=>o.setName('reason').setDescription('Reason'));return c.toJSON();});
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
@@ -64,6 +69,7 @@ cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all 
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'},{name:'Retirement',value:'retirement'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
+cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -97,9 +103,48 @@ client.on('guildMemberAdd',async member=>{
 });
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
 client.on('interactionCreate',async i=>{
+if(i.isButton()&&i.guild){
+ const [kind,messageId]=i.customId.split(':');
+ if((kind==='ssuvote_vote'||kind==='ssuvote_view')&&messageId){
+  const record=ssuVotes[messageId];
+  if(!record||record.guildId!==i.guild.id)return i.reply({content:'This SSU vote is no longer available.',ephemeral:true});
+  if(kind==='ssuvote_vote'){
+   if(record.voters.includes(i.user.id))return i.reply({content:'You have already voted for this session.',ephemeral:true});
+   record.voters.push(i.user.id);saveSsuVotes();
+   return i.reply({content:'Your vote has been recorded. You are required to join if the session starts.',ephemeral:true});
+  }
+  const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\n'):'No one has voted yet.';
+  return i.reply({content:'**SSU Voters ('+record.voters.length+')**\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
+ }
+}
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(i.commandName==='ssuvote'){
+ if(!canRunCommand(mod,'ssuvote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ const card={type:17,components:[
+  {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
+  {type:14,spacing:2},
+  {type:10,content:'## <:Game:1579591458296700949> Session Startup Vote <:Game:1579591458296700949>'},
+  {type:10,content:'The directive team has decided to initiate a **session vote**! If you are able to get on the server, vote for it to start.'+' If we reach the required amount, we’ll start.'},
+  {type:14,divider:false,spacing:1},
+  {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
+  {type:14,spacing:2},
+  {type:1,components:[
+   {type:2,style:2,label:'VOTE',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:pending'},
+   {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:pending'}
+  ]}
+ ]};
+ try{
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
+  ssuVotes[message.id]={guildId:i.guild.id,channelId:i.channel.id,voters:[]};
+  card.components[7].components[0].custom_id='ssuvote_vote:'+message.id;
+  card.components[7].components[1].custom_id='ssuvote_view:'+message.id;
+  await message.edit({flags:MessageFlags.IsComponentsV2,components:[card]});
+  saveSsuVotes();
+  return i.reply({content:'SSU vote posted successfully.',ephemeral:true});
+ }catch(e){console.error('SSU vote creation failed:',e);return i.reply({content:'Could not create the SSU vote. Check the bot logs.',ephemeral:true});}
+}
 if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
 if(i.commandName==='infract'){
  if(!canRunCommand(mod,'infract'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
