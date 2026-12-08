@@ -21,6 +21,13 @@ const ROLE_GROUPS={
  admin:[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr,ROLES.admin],
  gameStaff:[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr,ROLES.admin,ROLES.gameStaff]
 };
+const STAFF_RANK_ORDER=[ROLES.owner,ROLES.directive,ROLES.shr,ROLES.hr,ROLES.admin,ROLES.gameStaff];
+const INFRACTION_ROLES={
+ strike:['1579169500291399812','1579169842257465344','1579169893507530833'],
+ warning:['1579169493912002691','1579169512920580207','1579169473032888491'],
+ investigation:'1579169984788172850'
+};
+const INFRACTION_CHANNEL_ID='1578552171346010284';
 const COMMAND_ACCESS={
  ban:ROLE_GROUPS.shr,
  softban:ROLE_GROUPS.shr,
@@ -56,6 +63,7 @@ cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show com
 cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
+cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -93,6 +101,76 @@ if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
 if(i.commandName==='commands')return i.reply({content:help,ephemeral:true});
+if(i.commandName==='infract'){
+ if(!canRunCommand(mod,'infract'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ await i.deferReply({ephemeral:true});
+ const user=i.options.getUser('user');
+ const type=i.options.getString('type');
+ const reason=i.options.getString('reason');
+ const notes=i.options.getString('notes')||'None';
+ if(user.id===i.user.id)return i.editReply('You cannot infract yourself.');
+ const target=await i.guild.members.fetch(user.id).catch(()=>null);
+ if(!target)return i.editReply('Member not found in this server.');
+ const actorRank=STAFF_RANK_ORDER.findIndex(id=>mod.roles.cache.has(id));
+ const targetRank=STAFF_RANK_ORDER.findIndex(id=>target.roles.cache.has(id));
+ if(targetRank===-1)return i.editReply('That member does not have a recognized GFRP staff rank.');
+ if(actorRank===-1||actorRank>=targetRank)return i.editReply('You can only issue infractions to staff members below your rank.');
+ const botMember=await i.guild.members.fetchMe();
+ if(!botMember.permissions.has(PermissionFlagsBits.ManageRoles))return i.editReply('I need Manage Roles permission to issue infractions.');
+ const allInfractionRoles=[...INFRACTION_ROLES.strike,...INFRACTION_ROLES.warning,INFRACTION_ROLES.investigation];
+ const roleObjects=await Promise.all(allInfractionRoles.map(id=>i.guild.roles.fetch(id).catch(()=>null)));
+ if(roleObjects.some(role=>!role))return i.editReply('One or more configured infraction roles could not be found in this server.');
+ const roleById=new Map(roleObjects.map(role=>[role.id,role]));
+ if(allInfractionRoles.some(id=>botMember.roles.highest.comparePositionTo(roleById.get(id))<=0))return i.editReply('My highest role must be above every infraction role.');
+ const channel=await client.channels.fetch(INFRACTION_CHANNEL_ID).catch(()=>null);
+ if(!channel||!channel.isTextBased()||!channel.send||channel.guildId!==i.guild.id)return i.editReply('The infraction channel could not be found in this server.');
+ const warningIds=INFRACTION_ROLES.warning;
+ const strikeIds=INFRACTION_ROLES.strike;
+ const currentWarning=warningIds.findIndex(id=>target.roles.cache.has(id));
+ const currentStrike=strikeIds.findIndex(id=>target.roles.cache.has(id));
+ let punishment='';
+ let convertedWarning=false;
+ let thirdStrike=false;
+ try{
+  if(type==='investigation'){
+   if(!target.roles.cache.has(INFRACTION_ROLES.investigation))await target.roles.add(roleById.get(INFRACTION_ROLES.investigation),'Placed under investigation by '+i.user.tag+': '+reason);
+   punishment='Under Investigation';
+  }else{
+   const isWarning=type==='warning';
+   if(isWarning&&currentWarning===2){
+    await target.roles.remove(warningIds.map(id=>roleById.get(id)).filter(role=>target.roles.cache.has(role.id)),'Three warnings converted into a strike');
+    convertedWarning=true;
+   }else if(isWarning){
+    const next=currentWarning<0?0:currentWarning+1;
+    if(currentWarning>=0)await target.roles.remove(roleById.get(warningIds[currentWarning]),'Warning progression');
+    await target.roles.add(roleById.get(warningIds[next]),'Warning issued by '+i.user.tag+': '+reason);
+    punishment='Warning '+(next+1);
+   }
+   if(!isWarning||convertedWarning){
+    const nextStrike=currentStrike<0?0:currentStrike+1;
+    if(currentStrike>=0&&currentStrike<2)await target.roles.remove(roleById.get(strikeIds[currentStrike]),'Strike progression');
+    if(nextStrike>=2){
+     if(currentStrike!==2)await target.roles.add(roleById.get(strikeIds[2]),'Third strike issued by '+i.user.tag+': '+reason);
+     thirdStrike=true;
+     punishment='Strike 3';
+    }else{
+     await target.roles.add(roleById.get(strikeIds[nextStrike]),(convertedWarning?'Third warning converted to strike':'Strike issued by '+i.user.tag)+': '+reason);
+     punishment='Strike '+(nextStrike+1);
+    }
+   }
+  }
+  const card=new ContainerBuilder()
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:Book:1579591491792281613> GFRP - Infraction <:Claviculare:1579591513539616928>'))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Hello. Sadly, the HR team has decided to issue you an infraction. This is because you committed misconduct. We need to issue discipline to make sure the server is fair, fun, and equal. Please refrain from arguing about your infraction.*'))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
+  await channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
+  if(thirdStrike)await channel.send('<@'+user.id+'> You have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.');
+  return i.editReply('Issued '+punishment+' to '+user.tag+(convertedWarning?' (three warnings cleared and converted into a strike).':'')+(thirdStrike?' The 24-hour appeal notice was sent.':'') );
+ }catch(e){console.error('Infraction command failed:',e);return i.editReply('The infraction could not be completed. Check the bot logs.');}
+}
 if(i.commandName==='promote'){
  if(!canRunCommand(mod,'promote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  await i.deferReply({ephemeral:true});
