@@ -137,8 +137,9 @@ if(i.commandName==='infract'){
    punishment='Under Investigation';
   }else{
    const isWarning=type==='warning';
-   if(isWarning&&currentWarning===2){
-    await target.roles.remove(warningIds.map(id=>roleById.get(id)).filter(role=>target.roles.cache.has(role.id)),'Three warnings converted into a strike');
+   if(isWarning&&currentWarning>=1){
+    if(currentWarning===1)await target.roles.add(roleById.get(warningIds[2]),'Third warning issued before conversion to a strike');
+    await target.roles.remove(warningIds.map(id=>roleById.get(id)).filter(role=>target.roles.cache.has(role.id)||id===warningIds[2]),'Three warnings converted into a strike');
     convertedWarning=true;
    }else if(isWarning){
     const next=currentWarning<0?0:currentWarning+1;
