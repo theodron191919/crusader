@@ -63,7 +63,7 @@ cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show com
 cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all of Crusader’s emojis to this server').toJSON());
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
-cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
+cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'},{name:'Retirement',value:'retirement'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -132,8 +132,8 @@ if(i.commandName==='infract'){
  let convertedWarning=false;
  let thirdStrike=false;
  try{
-  if(type==='termination'||type==='blacklist'){
-   punishment=type==='termination'?'Termination':'Blacklist';
+  if(type==='termination'||type==='blacklist'||type==='retirement'){
+   punishment=type==='termination'?'Termination':type==='blacklist'?'Blacklist':'Retirement';
   }else if(type==='investigation'){
    if(!target.roles.cache.has(INFRACTION_ROLES.investigation))await target.roles.add(roleById.get(INFRACTION_ROLES.investigation),'Placed under investigation by '+i.user.tag+': '+reason);
    punishment='Under Investigation';
@@ -171,7 +171,8 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
   await channel.send('<@'+user.id+'>');
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
-  await channel.send(announcement);
+  const announcementMessage=await channel.send(announcement);
+  await announcementMessage.startThread({name:'information'});
   let dmSent=true;
   try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM infraction to '+user.tag,dmError);}
   if(thirdStrike)await channel.send('<@'+user.id+'> You have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.');
