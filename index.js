@@ -122,6 +122,7 @@ const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
 if(i.commandName==='ssuvote'){
  if(!canRunCommand(mod,'ssuvote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ const voteId=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  const card={type:17,components:[
   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
   {type:14,spacing:2},
@@ -131,16 +132,13 @@ if(i.commandName==='ssuvote'){
   {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
   {type:14,spacing:2},
   {type:1,components:[
-   {type:2,style:2,label:'VOTE',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:pending'},
-   {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:pending'}
+   {type:2,style:2,label:'VOTE',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:'+voteId},
+   {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:'+voteId}
   ]}
  ]};
  try{
   const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
-  ssuVotes[message.id]={guildId:i.guild.id,channelId:i.channel.id,voters:[]};
-  card.components[7].components[0].custom_id='ssuvote_vote:'+message.id;
-  card.components[7].components[1].custom_id='ssuvote_view:'+message.id;
-  await message.edit({flags:MessageFlags.IsComponentsV2,components:[card]});
+  ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
   return i.reply({content:'SSU vote posted successfully.',ephemeral:true});
  }catch(e){console.error('SSU vote creation failed:',e);return i.reply({content:'Could not create the SSU vote. Check the bot logs.',ephemeral:true});}
