@@ -62,6 +62,21 @@ const SSU_VOTES_FILE='ssu-votes.json';
 let ssuVotes={};
 try{if(fs.existsSync(SSU_VOTES_FILE)){ssuVotes=JSON.parse(fs.readFileSync(SSU_VOTES_FILE,'utf8'));if(!ssuVotes||typeof ssuVotes!=='object'||Array.isArray(ssuVotes))ssuVotes={};}}catch(e){console.error('Could not read ssu-votes.json; starting with empty SSU votes.',e);}
 function saveSsuVotes(){fs.writeFileSync(SSU_VOTES_FILE,JSON.stringify(ssuVotes,null,2));}
+async function refreshSsuVoteMessage(record){
+ const channel=await client.channels.fetch(record.channelId);
+ if(!channel||!channel.isTextBased()||!channel.messages)throw new Error('SSU vote channel unavailable');
+ const message=await channel.messages.fetch(record.messageId);
+ const components=message.components.map(component=>component.toJSON());
+ const container=components.find(component=>component.type===17);
+ if(!container)throw new Error('SSU vote container missing');
+ const voteDisplay=container.components.find(component=>component.type===10&&component.content&&component.content.includes('**Votes:**'));
+ const actionRow=container.components.find(component=>component.type===1);
+ if(!voteDisplay||!actionRow)throw new Error('SSU vote display or buttons missing');
+ voteDisplay.content='<:Pin:1579591450566332499> **Votes Required:** 12\\n<:Sparkle:1579591498926657556> **Votes:** '+record.voters.length;
+ const voteButton=actionRow.components.find(component=>component.custom_id&&component.custom_id.startsWith('ssuvote_vote:'));
+ if(voteButton)voteButton.label='VOTE ('+record.voters.length+')';
+ await message.edit({components});
+}
 const PREFIX='?',DEFAULT_REASON='No reason provided';
 const cmds=['ban','softban','kick','warn','timeout'].map(name=>{const c=new SlashCommandBuilder().setName(name).setDescription({ban:'Ban a member',softban:'Ban/unban to clear recent messages',kick:'Kick a member',warn:'Warn a member',timeout:'Timeout a member'}[name]).addUserOption(o=>o.setName('user').setDescription('Member').setRequired(true));if(name==='timeout')c.addStringOption(o=>o.setName('duration').setDescription('e.g. 10m, 2h, 1d').setRequired(true));c.addStringOption(o=>o.setName('reason').setDescription('Reason'));return c.toJSON();});
 cmds.push(new SlashCommandBuilder().setName('commands').setDescription('Show commands').toJSON());
@@ -111,10 +126,11 @@ if(i.isButton()&&i.guild){
   if(kind==='ssuvote_vote'){
    if(record.voters.includes(i.user.id))return i.reply({content:'You have already voted for this session.',ephemeral:true});
    record.voters.push(i.user.id);saveSsuVotes();
+   try{await refreshSsuVoteMessage(record);}catch(e){console.error('Could not refresh SSU vote count:',e);}
    return i.reply({content:'Your vote has been recorded. You are required to join if the session starts.',ephemeral:true});
   }
-  const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\n'):'No one has voted yet.';
-  return i.reply({content:'**SSU Voters ('+record.voters.length+')**\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
+  const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\\n'):'No one has voted yet.';
+  return i.reply({content:'**SSU Voters ('+record.voters.length+')**\\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
  }
 }
 if(!i.isChatInputCommand()||!i.guild)return;
@@ -123,21 +139,26 @@ if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:
 if(i.commandName==='ssuvote'){
  if(!canRunCommand(mod,'ssuvote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const voteId=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
- const card={type:17,components:[
-  {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
-  {type:14,spacing:2},
-  {type:10,content:'## <:Game:1579591458296700949> Session Startup Vote <:Game:1579591458296700949>'},
-  {type:10,content:'The directive team has decided to initiate a **session vote**! If you are able to get on the server, vote for it to start.'+' If we reach the required amount, we’ll start.'},
-  {type:14,divider:false,spacing:1},
-  {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
-  {type:14,spacing:2},
-  {type:1,components:[
-   {type:2,style:2,label:'VOTE',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:'+voteId},
-   {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:'+voteId}
+ const cardComponents=[
+  {type:14},
+  {type:17,components:[
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
+   {type:14,spacing:2},
+   {type:10,content:'## <:Game:1579591458296700949> Session Startup Vote <:Game:1579591458296700949>'},
+   {type:10,content:'The directive team has decided to initiate a **session vote**! If you are able to get on the server, vote for it to start. If we reach the required amount, we’ll start.'},
+   {type:14,divider:false,spacing:1},
+   {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
+   {type:14,spacing:1},
+   {type:10,content:'<:Pin:1579591450566332499> **Votes Required:** 12\\n<:Sparkle:1579591498926657556> **Votes:** 0'},
+   {type:14,spacing:1},
+   {type:1,components:[
+    {type:2,style:2,label:'VOTE (0)',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:'+voteId},
+    {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:'+voteId}
+   ]}
   ]}
- ]};
+ ];
  try{
-  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:[card]});
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents});
   ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
   return i.reply({content:'SSU vote posted successfully.',ephemeral:true});
