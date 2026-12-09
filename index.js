@@ -39,6 +39,7 @@ const COMMAND_ACCESS={
  promote:ROLE_GROUPS.hr,
  infract:ROLE_GROUPS.hr,
  ssuvote:ROLE_GROUPS.directive,
+ ssustart:ROLE_GROUPS.directive,
  erlcAdmin:ROLE_GROUPS.directive,
  erlcUnadmin:ROLE_GROUPS.directive,
  erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
@@ -85,6 +86,7 @@ cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List em
 cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'},{name:'Retirement',value:'retirement'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
+cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce that an SSU session has started').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -137,6 +139,33 @@ if(i.isButton()&&i.guild){
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(i.commandName==='ssustart'){
+ if(!canRunCommand(mod,'ssustart'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ const buildSsuStartComponents=(minutes)=>[{
+  type:17,
+  components:[
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
+   {type:14,spacing:2},
+   {type:10,content:'## <:Game:1579591458296700949> Session Start Up <:Game:1579591458296700949>'},
+   {type:9,components:[{type:10,content:'We’ve reached the required amount of votes, and the directive team has initiated a session! Join the game with the info below and have a fun RP! <:gfrp:1579297847839293532>'}],accessory:{type:2,style:5,label:'Server Link',emoji:{id:'1579591458296700949',name:'Game',animated:false},url:'https://discohook.app/',disabled:true}},
+   {type:14,spacing:2},
+   {type:10,content:'\`Online Players: 0\`\n\n\`Server Owner: null\`\n\n\`In Queue: 0\`'},
+   {type:14,spacing:2},
+   {type:10,content:'<:Announce:1579591453984686244> *Session up for '+minutes+' minutes*'}
+  ]
+ }];
+ try{
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:buildSsuStartComponents(0)});
+  await i.reply({content:'SSU start announcement posted. ERLC information is currently set to 0/null; no ERLC data is being fetched.',ephemeral:true});
+  const startedAt=Date.now();
+  const timer=setInterval(async()=>{
+   const minutes=Math.floor((Date.now()-startedAt)/60000);
+   try{await message.edit({components:buildSsuStartComponents(minutes)});}
+   catch(e){console.error('Could not update SSU session duration:',e);clearInterval(timer);}
+  },60000);
+ }catch(e){console.error('SSU start announcement failed:',e);return i.reply({content:'Could not post the SSU start announcement. Check the bot logs.',ephemeral:true}).catch(()=>{});}
+ return;
+}
 if(i.commandName==='ssuvote'){
  if(!canRunCommand(mod,'ssuvote'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const voteId=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
