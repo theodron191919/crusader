@@ -72,7 +72,7 @@ async function refreshSsuVoteMessage(record){
  const voteDisplay=container.components.find(component=>component.type===10&&component.content&&component.content.includes('**Votes:**'));
  const actionRow=container.components.find(component=>component.type===1);
  if(!voteDisplay||!actionRow)throw new Error('SSU vote display or buttons missing');
- voteDisplay.content='<:Pin:1579591450566332499> **Votes Required:** 12\\n<:Sparkle:1579591498926657556> **Votes:** '+record.voters.length;
+ voteDisplay.content='<:Pin:1579591450566332499> **Votes Required:** 12\n<:Sparkle:1579591498926657556> **Votes:** '+record.voters.length;
  const voteButton=actionRow.components.find(component=>component.custom_id&&component.custom_id.startsWith('ssuvote_vote:'));
  if(voteButton)voteButton.label='VOTE ('+record.voters.length+')';
  await message.edit({components});
@@ -125,12 +125,13 @@ if(i.isButton()&&i.guild){
   if(!record||record.guildId!==i.guild.id)return i.reply({content:'This SSU vote is no longer available.',ephemeral:true});
   if(kind==='ssuvote_vote'){
    if(record.voters.includes(i.user.id))return i.reply({content:'You have already voted for this session.',ephemeral:true});
+   await i.deferReply({ephemeral:true});
    record.voters.push(i.user.id);saveSsuVotes();
    try{await refreshSsuVoteMessage(record);}catch(e){console.error('Could not refresh SSU vote count:',e);}
-   return i.reply({content:'Your vote has been recorded. You are required to join if the session starts.',ephemeral:true});
+   return i.editReply('Your vote has been recorded. You are required to join if the session starts.');
   }
-  const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\\n'):'No one has voted yet.';
-  return i.reply({content:'**SSU Voters ('+record.voters.length+')**\\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
+  const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\n'):'No one has voted yet.';
+  return i.reply({content:'**SSU Voters ('+record.voters.length+')**\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
  }
 }
 if(!i.isChatInputCommand()||!i.guild)return;
@@ -149,7 +150,7 @@ if(i.commandName==='ssuvote'){
    {type:14,divider:false,spacing:1},
    {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
    {type:14,spacing:1},
-   {type:10,content:'<:Pin:1579591450566332499> **Votes Required:** 12\\n<:Sparkle:1579591498926657556> **Votes:** 0'},
+   {type:10,content:'<:Pin:1579591450566332499> **Votes Required:** 12\n<:Sparkle:1579591498926657556> **Votes:** 0'},
    {type:14,spacing:1},
    {type:1,components:[
     {type:2,style:2,label:'VOTE (0)',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:'+voteId},
