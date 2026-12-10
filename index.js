@@ -1,6 +1,6 @@
 require('dotenv').config();
 const fs=require('node:fs');
-const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ContainerBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
+const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ContainerBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
@@ -257,12 +257,15 @@ if(i.commandName==='infract'){
    }
   }
   const card=new ContainerBuilder()
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722672315400314/PLACEHOLDER_5.png?ex=6b1c8235&is=6b1b30b5&hm=fb21a0870aaa91de105ff419f0db3a21df88ffe99f006b5a4f7421e9a9b2bb49&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:Book:1579591491792281613> GFRP - Infraction <:Claviculare:1579591513539616928>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Hello. Sadly, the HR team has decided to issue you an infraction. This is because you committed misconduct. We need to issue discipline to make sure the server is fair, fun, and equal. Please refrain from arguing about your infraction.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1c8269&is=6b1b30e9&hm=7ef5ab650436ded3d37744d151a1f7caa9fdbaa3175f658ed96bf9c9d78f02fc&')));
   await channel.send('<@'+user.id+'>');
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   const announcementMessage=await channel.send(announcement);
@@ -296,12 +299,15 @@ if(i.commandName==='promote'){
  try{
   await target.roles.add(role,'Promotion issued by '+i.user.tag+': '+reason);
   const card=new ContainerBuilder()
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722674118697091/PLACEHOLDER_4.png?ex=6b1c8235&is=6b1b30b5&hm=7191ab6a0f7ff687679773f8c0b39473600091b45f85c09387a53a743854bb56&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> GFRP - Promotion<:672829lightredstar:1579591467620376683>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The HR team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes));
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
+   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1c8269&is=6b1b30e9&hm=7ef5ab650436ded3d37744d151a1f7caa9fdbaa3175f658ed96bf9c9d78f02fc&')));
   await channel.send('<@'+user.id+'>');
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   await channel.send(announcement);
