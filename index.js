@@ -40,6 +40,7 @@ const COMMAND_ACCESS={
  infract:ROLE_GROUPS.hr,
  ssuvote:ROLE_GROUPS.directive,
  ssustart:ROLE_GROUPS.directive,
+ ssd:ROLE_GROUPS.directive,
  erlcAdmin:ROLE_GROUPS.directive,
  erlcUnadmin:ROLE_GROUPS.directive,
  erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
@@ -87,6 +88,7 @@ cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a
 cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'},{name:'Retirement',value:'retirement'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce that an SSU session has started').toJSON());
+cmds.push(new SlashCommandBuilder().setName('ssd').setDescription('Announce a session shutdown').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -139,6 +141,27 @@ if(i.isButton()&&i.guild){
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(i.commandName==='ssd'){
+ if(!canRunCommand(mod,'ssd'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ const components=[{
+  type:17,
+  components:[
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722677864341635/PLACEHOLDER_3.png?ex=6b1d2af6&is=6b1bd976&hm=c4af57b954530b204628141bd2d2c1965273c5882707376b6667c492de4d0996&'}}]},
+   {type:14,spacing:2},
+   {type:10,content:'## <:hammer:1580755115781132288> Session Shut Down <:game:1580755091194126336> '},
+   {type:10,content:'> The directive team has decided to initiate a **SSD**. Please don’t join the game at this time, as you will face punishment for joining. Stay tuned for the next SSU!'},
+   {type:14,spacing:2},
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&'}}]}
+  ]
+ }];
+ try{
+  await i.channel.send({flags:MessageFlags.IsComponentsV2,components});
+  return i.reply({content:'Session shutdown announcement posted.',ephemeral:true});
+ }catch(e){
+  console.error('SSD announcement failed:',e);
+  return i.reply({content:'Could not post the SSD announcement. Check the bot logs.',ephemeral:true}).catch(()=>{});
+ }
+}
 if(i.commandName==='ssustart'){
  if(!canRunCommand(mod,'ssustart'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const buildSsuStartComponents=(minutes)=>[{
