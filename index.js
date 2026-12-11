@@ -109,11 +109,11 @@ client.on('guildMemberAdd',async member=>{
   const channel=await member.guild.channels.fetch(WELCOME_CHANNEL_ID);
   if(!channel||!channel.isTextBased()||!channel.send)throw new Error('Welcome channel not found or is not a text channel.');
   const section=new SectionBuilder()
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('*<:bell:1579297203774558220> Hello <@'+member.id+'>! Welcome to <:gfrp:1579297847839293532> **Greater Florida Roleplay**! We’re an RP server built around realism. We’re glad to have you, have fun at GFRP.*'))
-   .setButtonAccessory(new ButtonBuilder().setCustomId('crusader_member_count').setLabel(String(member.guild.memberCount)).setEmoji({id:'1572431996804669450',name:'unknown'}).setStyle(ButtonStyle.Secondary).setDisabled(true));
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('<:bell:1580755173557403809> Hello <@'+member.id+'>! Welcome to <:nycrp:1580753247864623187> **New York City Roleplay.** Check out the channels below. We hope you enjoy your stay.'))
+   .setButtonAccessory(new ButtonBuilder().setCustomId('crusader_welcome_sparkle').setEmoji({id:'1580755132768067674',name:'sparkle'}).setStyle(ButtonStyle.Secondary).setDisabled(true));
   const links=new ActionRowBuilder().addComponents(
-   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Information').setEmoji({id:'1551727165689827359',name:'gflrp'}).setURL('https://discord.com/channels/1578491020092641320/1578537565454336070'),
-   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistance').setEmoji('🛟').setURL('https://discord.com/channels/1578491020092641320/1578537591723131000')
+   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Information').setEmoji({id:'1580755129563619460',name:'book'}).setURL('https://discord.com/channels/1578491020092641320/1578537565454336070'),
+   new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Assistance ').setEmoji({id:'1580755139558514870',name:'ticket'}).setURL('https://discord.com/channels/1578491020092641320/1578537591723131000')
   );
   await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,links]});
  }catch(e){console.error('Could not send welcome message for '+member.user.tag,e);}
@@ -259,11 +259,12 @@ if(i.commandName==='infract'){
   const card=new ContainerBuilder()
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722672315400314/PLACEHOLDER_5.png?ex=6b1c8235&is=6b1b30b5&hm=fb21a0870aaa91de105ff419f0db3a21df88ffe99f006b5a4f7421e9a9b2bb49&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:Book:1579591491792281613> GFRP - Infraction <:Claviculare:1579591513539616928>'))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:book:1580755129563619460> NYCRP - Infraction <:hammer:1580755115781132288>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Hello. Sadly, the HR team has decided to issue you an infraction. This is because you committed misconduct. We need to issue discipline to make sure the server is fair, fun, and equal. Please refrain from arguing about your infraction.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1c8269&is=6b1b30e9&hm=7ef5ab650436ded3d37744d151a1f7caa9fdbaa3175f658ed96bf9c9d78f02fc&')));
   await channel.send('<@'+user.id+'>');
@@ -301,7 +302,7 @@ if(i.commandName==='promote'){
   const card=new ContainerBuilder()
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722674118697091/PLACEHOLDER_4.png?ex=6b1c8235&is=6b1b30b5&hm=7191ab6a0f7ff687679773f8c0b39473600091b45f85c09387a53a743854bb56&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:672829lightredstar:1579591467620376683> GFRP - Promotion<:672829lightredstar:1579591467620376683>'))
+   .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:sparkle:1580755132768067674> NYCRP - Promotion <:sparkle:1580755132768067674>'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('> *Congratulations! The HR team has decided to issue you a promotion. We found this rank fit for you, so you’re rank was increased. If you have any issue, make a ticket.*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
