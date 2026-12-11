@@ -73,7 +73,7 @@ async function refreshSsuVoteMessage(record){
  const voteDisplay=container.components.find(component=>component.type===10&&component.content&&component.content.includes('**Votes:**'));
  const actionRow=container.components.find(component=>component.type===1);
  if(!voteDisplay||!actionRow)throw new Error('SSU vote display or buttons missing');
- voteDisplay.content='<:Pin:1579591450566332499> **Votes Required:** 12\n<:Sparkle:1579591498926657556> **Votes:** '+record.voters.length;
+ voteDisplay.content='<:pin:1580755170319671387> **Votes Required:** 12\n<:sparkle:1580755132768067674> **Votes:** '+record.voters.length;
  const voteButton=actionRow.components.find(component=>component.custom_id&&component.custom_id.startsWith('ssuvote_vote:'));
  if(voteButton)voteButton.label='VOTE ('+record.voters.length+')';
  await message.edit({components});
@@ -144,17 +144,18 @@ if(i.commandName==='ssustart'){
  const buildSsuStartComponents=(minutes)=>[{
   type:17,
   components:[
-   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722677864341635/PLACEHOLDER_3.png?ex=6b1d2af6&is=6b1bd976&hm=c4af57b954530b204628141bd2d2c1965273c5882707376b6667c492de4d0996&'}}]},
    {type:14,spacing:2},
-   {type:10,content:'## <:Game:1579591458296700949> Session Start Up <:Game:1579591458296700949>'},
-   {type:9,components:[{type:10,content:'We’ve reached the required amount of votes, and the directive team has initiated a session! Join the game with the info below and have a fun RP! <:gfrp:1579297847839293532>'}],accessory:{type:2,style:5,label:'Server Link',emoji:{id:'1579591458296700949',name:'Game',animated:false},url:'https://discohook.app/',disabled:true}},
+   {type:10,content:'## <:game:1580755091194126336> Session Start Up <:game:1580755091194126336>'},
+   {type:9,components:[{type:10,content:'We’ve reached the required amount of votes, and the directive team has initiated a session! Join the game with the info below and have a fun RP! <:nycrp:1580753247864623187>'}],accessory:{type:2,style:5,label:'Server Link',emoji:{id:'1580755091194126336',name:'game',animated:false},url:'https://discohook.app/',disabled:true}},
    {type:14,spacing:2},
    {type:10,content:'\`Online Players: 0\`\n\n\`Server Owner: null\`\n\n\`In Queue: 0\`'},
    {type:14,spacing:2},
-   {type:10,content:'<:Announce:1579591453984686244> *Session up for '+minutes+' minutes*'}
+   {type:10,content:'<:announce:1580755094339584171> *Session up for '+minutes+' minutes*'}
   ]
  }];
  try{
+  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:buildSsuStartComponents(0)});
   await i.reply({content:'SSU start announcement posted. ERLC information is currently set to 0/null; no ERLC data is being fetched.',ephemeral:true});
   const startedAt=Date.now();
@@ -172,22 +173,23 @@ if(i.commandName==='ssuvote'){
  const cardComponents=[
   {type:14},
   {type:17,components:[
-   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1578871158265225216/1579845497923969085/1790685598830-6da974ca-e772-4cdb-959c-1fc66519e7fe.png?ex=6b195146&is=6b17ffc6&hm=e1006a5ea7ee71cb709641713022226f240f39a28dfb6612f6618c48d1b638ec&'}}]},
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722677864341635/PLACEHOLDER_3.png?ex=6b1d2af6&is=6b1bd976&hm=c4af57b954530b204628141bd2d2c1965273c5882707376b6667c492de4d0996&'}}]},
    {type:14,spacing:2},
-   {type:10,content:'## <:Game:1579591458296700949> Session Startup Vote <:Game:1579591458296700949>'},
+   {type:10,content:'## <:game:1580755091194126336>  Session Startup Vote <:game:1580755091194126336>  \n'},
    {type:10,content:'The directive team has decided to initiate a **session vote**! If you are able to get on the server, vote for it to start. If we reach the required amount, we’ll start.'},
    {type:14,divider:false,spacing:1},
    {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
    {type:14,spacing:1},
-   {type:10,content:'<:Pin:1579591450566332499> **Votes Required:** 12\n<:Sparkle:1579591498926657556> **Votes:** 0'},
+   {type:10,content:'<:pin:1580755170319671387> **Votes Required:** 12\n<:sparkle:1580755132768067674> **Votes:** 0'},
    {type:14,spacing:1},
    {type:1,components:[
-    {type:2,style:2,label:'VOTE (0)',emoji:{id:'1579591467620376683',name:'672829lightredstar'},custom_id:'ssuvote_vote:'+voteId},
-    {type:2,style:2,label:'View Voters',emoji:{id:'1579591491792281613',name:'Book'},custom_id:'ssuvote_view:'+voteId}
+    {type:2,style:2,label:'VOTE (0)',emoji:{id:'1580755147955634216',name:'star'},custom_id:'ssuvote_vote:'+voteId},
+    {type:2,style:2,label:'View Voters',emoji:{id:'1580755129563619460',name:'book'},custom_id:'ssuvote_view:'+voteId}
    ]}
   ]}
  ];
  try{
+  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents});
   ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
@@ -266,7 +268,7 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1c8269&is=6b1b30e9&hm=7ef5ab650436ded3d37744d151a1f7caa9fdbaa3175f658ed96bf9c9d78f02fc&')));
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
   await channel.send('<@'+user.id+'>');
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   const announcementMessage=await channel.send(announcement);
@@ -308,7 +310,7 @@ if(i.commandName==='promote'){
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
-   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1c8269&is=6b1b30e9&hm=7ef5ab650436ded3d37744d151a1f7caa9fdbaa3175f658ed96bf9c9d78f02fc&')));
+   .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
   await channel.send('<@'+user.id+'>');
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   await channel.send(announcement);
