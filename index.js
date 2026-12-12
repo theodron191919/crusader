@@ -1,6 +1,6 @@
 require('dotenv').config();
 const fs=require('node:fs');
-const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ButtonBuilder,ButtonStyle,ContainerBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
+const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ButtonBuilder,ButtonStyle,ContainerBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,StringSelectMenuBuilder,MessageFlags}=require('discord.js');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
@@ -67,15 +67,25 @@ async function ensureTicketPanel(guild){
   const channel=await guild.channels.fetch(TICKET_PANEL_CHANNEL_ID).catch(()=>null);
   if(!channel||!channel.isTextBased()||channel.guildId!==guild.id)return;
   const recent=await channel.messages.fetch({limit:100});
-  const exists=recent.some(message=>message.author.id===client.user.id&&message.components.some(row=>row.components.some(button=>button.customId&&button.customId.startsWith('ticket_open:'))));
-  if(exists)return;
-  const buttons=new ActionRowBuilder().addComponents(
-   new ButtonBuilder().setCustomId('ticket_open:general').setLabel('General Support').setStyle(ButtonStyle.Primary),
-   new ButtonBuilder().setCustomId('ticket_open:report').setLabel('Report').setStyle(ButtonStyle.Secondary),
-   new ButtonBuilder().setCustomId('ticket_open:marketplace').setLabel('Marketplace').setStyle(ButtonStyle.Secondary)
+  const scan=o=>{if(!o||typeof o!=='object')return false;if(o.custom_id==='nycrp_ticket_type'||o.customId==='nycrp_ticket_type')return true;return Object.values(o).some(v=>Array.isArray(v)?v.some(scan):scan(v));};
+  if(recent.some(m=>m.author.id===client.user.id&&m.components.some(x=>scan(x.toJSON?x.toJSON():x))))return;
+  for(const message of recent.values()){
+   if(message.author.id!==client.user.id)continue;
+   const raw=message.components.map(x=>x.toJSON?x.toJSON():x),json=JSON.stringify(raw);
+   if(json.includes('ticket_open:general')||json.includes('ticket_open:report')||json.includes('ticket_open:marketplace'))await message.delete().catch(()=>{});
+  }
+  const top=new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722685086793768/PLACEHOLDER_9.png?ex=6b1dd3b8&is=6b1c8238&hm=327ca7990f543cfa7c17de7faf53a0840efdfbafc16c625203bea72f3aed2c2d&'));
+  const bottom=new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1dd3e9&is=6b1c8269&hm=a59a294a9f3605f77aa247870ac984373184196e2c2b2e5bda070a07bcd0acda&'));
+  const faq=new ButtonBuilder().setCustomId('nycrp_ticket_faq').setLabel('FAQs').setEmoji({id:'1580755088270434557',name:'question'}).setStyle(ButtonStyle.Secondary).setDisabled(true);
+  const intro=new SectionBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('> <:sparkle:1580755132768067674> Welcome to the assistance channel! Here, you can create a **support ticket** to get assistance from our staff team. Be sure to read the FAQs before making a ticket.')).setButtonAccessory(faq);
+  const select=new StringSelectMenuBuilder().setCustomId('nycrp_ticket_type').setPlaceholder('Select a ticket type').setMinValues(1).setMaxValues(1).addOptions(
+   {label:'General Support',value:'general',description:'Uses for everyday, general inquiries.',emoji:{id:'1580755115781132288',name:'hammer'}},
+   {label:'Internal Affairs',value:'report',description:'Used to report staff members.',emoji:{id:'1580755156386054307',name:'shield'}},
+   {label:'Marketplace',value:'marketplace',description:'For claiming purchases made in our marketplace.',emoji:{id:'1580755098039099392',name:'gift'}}
   );
-  await channel.send({content:'**NYCRP Assistance**\nChoose the type of ticket you would like to open:',components:[buttons]});
-  console.log('Ticket panel checked in '+guild.name);
+  const panel=new ContainerBuilder().addMediaGalleryComponents(top).addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)).addSectionComponents(intro).addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)).addActionRowComponents(new ActionRowBuilder().addComponents(select)).addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)).addMediaGalleryComponents(bottom);
+  await channel.send({flags:MessageFlags.IsComponentsV2,components:[panel]});
+  console.log('Ticket panel checked/created in '+guild.name);
  }catch(e){console.error('Could not check/create ticket panel in '+guild.name,e);}
 }
 function ticketStaffAllowed(member,type){
@@ -210,8 +220,8 @@ client.on('guildMemberAdd',async member=>{
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}await ensureTicketPanel(guild);await restoreTicketTimers(guild);}setInterval(()=>{for(const guild of client.guilds.cache.values())ensureTicketPanel(guild);},60*60*1000);});
 client.on('interactionCreate',async i=>{
 if(i.isButton()&&i.guild){
- if(i.customId.startsWith('ticket_open:')){
-  const type=i.customId.split(':')[1],config=TICKET_CATEGORIES[type];
+ if(i.isStringSelectMenu()&&i.customId==='nycrp_ticket_type'){
+  const type=i.values[0],config=TICKET_CATEGORIES[type];
   if(!config)return i.reply({content:'Invalid ticket type.',ephemeral:true});
   const modal=new ModalBuilder().setCustomId('ticket_modal:'+type).setTitle(config.label+' Ticket');
   const reasonInput=new TextInputBuilder().setCustomId('ticket_reason').setLabel('What is this ticket about?').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000);
