@@ -119,7 +119,7 @@ async function createTicketFromModal(i,type){
   new ButtonBuilder().setCustomId('ticket_close').setLabel('Close Ticket').setEmoji({id:'1580755103932088470',name:'no'}).setStyle(ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete Ticket').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
  );
- await ticket.send({content:'<@'+i.user.id+'>',allowedMentions:{users:[i.user.id]}});
+ await ticket.send({content:config.staffRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{roles:config.staffRoles,users:[i.user.id]}});
  await ticket.send(card);
  await ticket.send({components:[controls]});
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
