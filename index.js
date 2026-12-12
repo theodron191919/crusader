@@ -82,6 +82,12 @@ function ticketStaffAllowed(member,type){
  const config=TICKET_CATEGORIES[type];
  return !!(config&&config.staffRoles.some(roleId=>member.roles.cache.has(roleId)));
 }
+function tval(t,k){const m=t.match(new RegExp('(?:^|;)'+k+':([^;]*)'));return m?m[1]:'';}
+function tset(t,k,v){const r=new RegExp('(?:^|;)'+k+':[^;]*');return r.test(t)?t.replace(r,m=>(m.startsWith(';')?';':'')+k+':'+v):t+';'+k+':'+v;}
+async function closeTicketChannel(ch,actor){const t=ch.topic||'',owner=tval(t,'ticket-owner');if(!owner||t.includes(';ticket-closed:true'))return false;for(const id of [owner,...tval(t,'ticket-added').split(',').filter(Boolean)])await ch.permissionOverwrites.edit(id,{SendMessages:false,AddReactions:false}).catch(()=>{});const at=Date.now();await ch.setName('closed-'+ch.name.replace(/^closed-/,'').slice(0,85));await ch.setTopic(tset(tset(t,'ticket-closed','true'),'ticket-closed-at',at));const row=new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ticket_reopen').setLabel('Reopen').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete').setEmoji('🗑️').setStyle(ButtonStyle.Danger));await ch.send({content:'Ticket closed by <@'+actor+'>. It will be automatically deleted in 6 hours unless reopened.',components:[row],allowedMentions:{users:[actor]}});scheduleTicketDeletion(ch,at+21600000);return true;}
+function scheduleTicketDeletion(ch,at){setTimeout(async()=>{try{const fresh=await ch.guild.channels.fetch(ch.id).catch(()=>null);if(fresh&&fresh.topic&&fresh.topic.includes(';ticket-closed:true')&&Number(tval(fresh.topic,'ticket-closed-at'))===at-21600000)await fresh.delete('Ticket automatically deleted six hours after closure');}catch(e){console.error('Ticket auto-delete failed:',e);}},Math.max(0,at-Date.now()));}
+function scheduleTicketCloseRequest(ch,at){setTimeout(async()=>{try{const fresh=await ch.guild.channels.fetch(ch.id).catch(()=>null);if(!fresh||!fresh.topic||fresh.topic.includes(';ticket-closed:true')||Number(tval(fresh.topic,'ticket-close-request-at'))!==at)return;await closeTicketChannel(fresh,client.user.id);}catch(e){console.error('Scheduled ticket close failed:',e);}},Math.max(0,at-Date.now()));}
+async function restoreTicketTimers(g){const all=await g.channels.fetch().catch(()=>null);if(!all)return;for(const ch of all.values()){if(!ch||!ch.topic||!ch.topic.includes('ticket-owner:'))continue;if(ch.topic.includes(';ticket-closed:true')){const at=Number(tval(ch.topic,'ticket-closed-at'));if(at)scheduleTicketDeletion(ch,at+21600000);}else{const at=Number(tval(ch.topic,'ticket-close-request-at'));if(at)scheduleTicketCloseRequest(ch,at);}}}
 async function createTicketFromModal(i,type){
  const config=TICKET_CATEGORIES[type];
  if(!config)return i.reply({content:'That ticket type is invalid.',ephemeral:true});
@@ -119,7 +125,8 @@ async function createTicketFromModal(i,type){
   new ButtonBuilder().setCustomId('ticket_close').setLabel('Close Ticket').setEmoji({id:'1580755103932088470',name:'no'}).setStyle(ButtonStyle.Secondary),
   new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete Ticket').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
  );
- await ticket.send({content:config.staffRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{roles:config.staffRoles,users:[i.user.id]}});
+ const notifyRoles=[ROLES.hr,ROLES.shr,...(type==='marketplace'?[ROLES.directive]:[])];
+ await ticket.send({content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{roles:notifyRoles,users:[i.user.id]}});
  await ticket.send(card);
  await ticket.send({components:[controls]});
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
@@ -161,6 +168,14 @@ cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce
 cmds.push(new SlashCommandBuilder().setName('ssd').setDescription('Announce a session shutdown').toJSON());
 cmds.push(new SlashCommandBuilder().setName('caselogs').setDescription('View a staff member’s previous promotions and infractions').addUserOption(o=>o.setName('user').setDescription('Staff member to look up').setRequired(true)).toJSON());
 cmds.push(new SlashCommandBuilder().setName('staff').setDescription('Staff-related commands').addSubcommand(sub=>sub.setName('feedback').setDescription('Submit feedback for a staff member').addUserOption(o=>o.setName('member').setDescription('Staff member receiving feedback').setRequired(true)).addIntegerOption(o=>o.setName('rating').setDescription('Rating from 1 to 5 stars').setRequired(true).setMinValue(1).setMaxValue(5)).addStringOption(o=>o.setName('notes').setDescription('Feedback notes').setRequired(false))).toJSON());
+cmds.push(new SlashCommandBuilder().setName('claim').setDescription('Claim this ticket').toJSON());
+cmds.push(new SlashCommandBuilder().setName('unclaim').setDescription('Unclaim this ticket').toJSON());
+cmds.push(new SlashCommandBuilder().setName('rename').setDescription('Rename this ticket').addStringOption(o=>o.setName('name').setDescription('New channel name').setRequired(true).setMaxLength(90)).toJSON());
+cmds.push(new SlashCommandBuilder().setName('add').setDescription('Add a member to this ticket').addUserOption(o=>o.setName('user').setDescription('Member to add').setRequired(true)).toJSON());
+cmds.push(new SlashCommandBuilder().setName('remove').setDescription('Remove a member from this ticket').addUserOption(o=>o.setName('user').setDescription('Member to remove').setRequired(true)).toJSON());
+cmds.push(new SlashCommandBuilder().setName('close').setDescription('Close this ticket').toJSON());
+cmds.push(new SlashCommandBuilder().setName('closerequest').setDescription('Schedule this ticket to close').addIntegerOption(o=>o.setName('hours').setDescription('Hours until the ticket closes').setRequired(true).setMinValue(1).setMaxValue(720)).toJSON());
+cmds.push(new SlashCommandBuilder().setName('delete').setDescription('Delete this ticket').toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -192,7 +207,7 @@ client.on('guildMemberAdd',async member=>{
   await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,links]});
  }catch(e){console.error('Could not send welcome message for '+member.user.tag,e);}
 });
-client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}await ensureTicketPanel(guild);}setInterval(()=>{for(const guild of client.guilds.cache.values())ensureTicketPanel(guild);},60*60*1000);});
+client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}await ensureTicketPanel(guild);await restoreTicketTimers(guild);}setInterval(()=>{for(const guild of client.guilds.cache.values())ensureTicketPanel(guild);},60*60*1000);});
 client.on('interactionCreate',async i=>{
 if(i.isButton()&&i.guild){
  if(i.customId.startsWith('ticket_open:')){
@@ -204,33 +219,15 @@ if(i.isButton()&&i.guild){
   modal.addComponents(new ActionRowBuilder().addComponents(reasonInput),new ActionRowBuilder().addComponents(infoInput));
   return i.showModal(modal);
  }
- if(['ticket_claim','ticket_close','ticket_delete'].includes(i.customId)){
-  const channel=i.channel,topic=channel&&channel.topic||'';
-  const ownerMatch=topic.match(/ticket-owner:(\d+)/),typeMatch=topic.match(/ticket-type:(general|report|marketplace)/);
-  if(!ownerMatch||!typeMatch)return i.reply({content:'This channel is not a recognized ticket.',ephemeral:true});
-  const ownerId=ownerMatch[1],type=typeMatch[1],member=await i.guild.members.fetch(i.user.id).catch(()=>null);
-  const isOwner=i.user.id===ownerId,isStaff=member&&ticketStaffAllowed(member,type);
-  if(i.customId==='ticket_claim'){
-   if(!isStaff)return i.reply({content:'Only the staff team assigned to this ticket type can claim it.',ephemeral:true});
-   if(topic.includes(';ticket-claimed:'))return i.reply({content:'This ticket has already been claimed.',ephemeral:true});
-   await channel.setTopic(topic+';ticket-claimed:'+i.user.id);
-   await channel.send('This ticket has been claimed by <@'+i.user.id+'>.');
-   return i.reply({content:'You claimed this ticket.',ephemeral:true});
-  }
-  if(i.customId==='ticket_close'){
-   if(!isOwner&&!isStaff)return i.reply({content:'Only the ticket opener or assigned staff team can close this ticket.',ephemeral:true});
-   if(topic.includes(';ticket-closed:true'))return i.reply({content:'This ticket is already closed.',ephemeral:true});
-   await channel.permissionOverwrites.edit(ownerId,{SendMessages:false,AddReactions:false});
-   await channel.setName('closed-'+channel.name.replace(/^closed-/,'').slice(0,85));
-   await channel.setTopic(topic+';ticket-closed:true');
-   await channel.send('Ticket closed by <@'+i.user.id+'>. Staff can still use the Delete Ticket button when ready.');
-   return i.reply({content:'Ticket closed.',ephemeral:true});
-  }
-  if(!isStaff)return i.reply({content:'Only the staff team assigned to this ticket type can delete it.',ephemeral:true});
-  await i.reply({content:'Deleting this ticket…',ephemeral:true});
-  return channel.delete('Ticket deleted by '+i.user.tag);
+ if(['ticket_claim','ticket_close','ticket_delete','ticket_reopen'].includes(i.customId)){
+  const ch=i.channel,t=ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');if(!owner||!TICKET_CATEGORIES[type])return i.reply({content:'This channel is not a recognized ticket.',ephemeral:true});
+  const m=await i.guild.members.fetch(i.user.id).catch(()=>null),staff=m&&ticketStaffAllowed(m,type),opener=i.user.id===owner;
+  if(!staff&&!(opener&&(i.customId==='ticket_close'||i.customId==='ticket_reopen')))return i.reply({content:'You do not have permission to manage this ticket.',ephemeral:true});
+  if(i.customId==='ticket_claim'){if(tval(t,'ticket-claimed'))return i.reply({content:'This ticket is already claimed.',ephemeral:true});await ch.setTopic(tset(t,'ticket-claimed',i.user.id));await ch.send('This ticket has been claimed by <@'+i.user.id+'>.');return i.reply({content:'Ticket claimed.',ephemeral:true});}
+  if(i.customId==='ticket_close'){if(t.includes(';ticket-closed:true'))return i.reply({content:'This ticket is already closed.',ephemeral:true});await closeTicketChannel(ch,i.user.id);return i.reply({content:'Ticket closed. It will be deleted in 6 hours unless reopened.',ephemeral:true});}
+  if(i.customId==='ticket_reopen'){if(!t.includes(';ticket-closed:true'))return i.reply({content:'This ticket is not closed.',ephemeral:true});for(const id of [owner,...tval(t,'ticket-added').split(',').filter(Boolean)])await ch.permissionOverwrites.edit(id,{SendMessages:true,AddReactions:true}).catch(()=>{});await ch.setTopic(t.replace(';ticket-closed:true','').replace(/;ticket-closed-at:[^;]*/,'').replace(/;ticket-close-request-at:[^;]*/,''));await ch.setName(ch.name.replace(/^closed-/,'').slice(0,100));await ch.send('Ticket reopened by <@'+i.user.id+'>.');return i.reply({content:'Ticket reopened.',ephemeral:true});}
+  await i.reply({content:'Deleting this ticket…',ephemeral:true});return ch.delete('Ticket deleted by '+i.user.tag);
  }
-
  const [kind,messageId]=i.customId.split(':');
  if((kind==='ssuvote_vote'||kind==='ssuvote_view')&&messageId){
   const record=ssuVotes[messageId];
@@ -253,6 +250,17 @@ if(i.isModalSubmit()&&i.guild&&i.customId.startsWith('ticket_modal:')){
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(['claim','unclaim','rename','add','remove','close','closerequest','delete'].includes(i.commandName)){
+ const ch=i.channel,t=ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');if(!owner||!TICKET_CATEGORIES[type]||ch.parentId!==TICKET_CATEGORIES[type].id)return i.reply({content:'Use this command inside an active ticket channel.',ephemeral:true});
+ const staff=ticketStaffAllowed(mod,type),opener=i.user.id===owner;if(!staff&&!(opener&&(i.commandName==='close'||i.commandName==='closerequest')))return i.reply({content:'You do not have permission to use this ticket command.',ephemeral:true});
+ if(t.includes(';ticket-closed:true')&&i.commandName!=='delete')return i.reply({content:'This ticket is closed. Reopen it before using ticket commands.',ephemeral:true});
+ if(i.commandName==='claim'||i.commandName==='unclaim'){const claimed=tval(t,'ticket-claimed');if(i.commandName==='claim'&&claimed)return i.reply({content:'This ticket is already claimed.',ephemeral:true});if(i.commandName==='unclaim'&&!claimed)return i.reply({content:'This ticket is not claimed.',ephemeral:true});await ch.setTopic(i.commandName==='claim'?tset(t,'ticket-claimed',i.user.id):t.replace(/;ticket-claimed:[^;]*/,''));await ch.send(i.commandName==='claim'?'This ticket has been claimed by <@'+i.user.id+'>.':'Ticket claim removed by <@'+i.user.id+'>.');return i.reply({content:i.commandName==='claim'?'Ticket claimed.':'Ticket unclaimed.',ephemeral:true});}
+ if(i.commandName==='rename'){const name=i.options.getString('name').toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'').slice(0,100);if(!name)return i.reply({content:'Enter a valid channel name.',ephemeral:true});await ch.setName(name);return i.reply({content:'Ticket renamed to **'+name+'**.',ephemeral:true});}
+ if(i.commandName==='add'||i.commandName==='remove'){const user=i.options.getUser('user');if(user.id===owner||user.bot)return i.reply({content:'The ticket owner or a bot cannot be added or removed.',ephemeral:true});const added=tval(t,'ticket-added').split(',').filter(Boolean);if(i.commandName==='add'){if(added.includes(user.id))return i.reply({content:'That member is already added.',ephemeral:true});await ch.permissionOverwrites.edit(user.id,{ViewChannel:true,SendMessages:true,ReadMessageHistory:true,AttachFiles:true,EmbedLinks:true});added.push(user.id);await ch.setTopic(tset(t,'ticket-added',added.join(',')));await ch.send('<@'+user.id+'> was added to this ticket by <@'+i.user.id+'>.',{allowedMentions:{users:[user.id,i.user.id]}});return i.reply({content:'Added '+user.tag+' to the ticket.',ephemeral:true});}if(!added.includes(user.id))return i.reply({content:'That member is not an added ticket participant.',ephemeral:true});await ch.permissionOverwrites.delete(user.id).catch(()=>{});await ch.setTopic(tset(t,'ticket-added',added.filter(id=>id!==user.id).join(',')));await ch.send(user.tag+' was removed from this ticket.');return i.reply({content:'Removed '+user.tag+' from the ticket.',ephemeral:true});}
+ if(i.commandName==='close'){if(t.includes(';ticket-closed:true'))return i.reply({content:'This ticket is already closed.',ephemeral:true});await closeTicketChannel(ch,i.user.id);return i.reply({content:'Ticket closed. It will be deleted in 6 hours unless reopened.',ephemeral:true});}
+ if(i.commandName==='closerequest'){const hours=i.options.getInteger('hours'),at=Date.now()+hours*3600000;await ch.setTopic(tset(t,'ticket-close-request-at',at));scheduleTicketCloseRequest(ch,at);await ch.send('A ticket closure has been scheduled for '+hours+' hour(s) from now by <@'+i.user.id+'>.');return i.reply({content:'This ticket is scheduled to close in '+hours+' hour(s). It will then be deleted 6 hours after closing unless reopened.',ephemeral:true});}
+ if(i.commandName==='delete'){await i.reply({content:'Deleting this ticket…',ephemeral:true});return ch.delete('Ticket deleted by '+i.user.tag);}
+}
 if(i.commandName==='caselogs'){
  if(!canRunCommand(mod,'caselogs'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const user=i.options.getUser('user');
