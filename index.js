@@ -1,6 +1,6 @@
 require('dotenv').config();
 const fs=require('node:fs');
-const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ButtonBuilder,ButtonStyle,ContainerBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
+const {Client,GatewayIntentBits,Partials,SlashCommandBuilder,PermissionFlagsBits,ChannelType,ModalBuilder,TextInputBuilder,TextInputStyle,ButtonBuilder,ButtonStyle,ContainerBuilder,MediaGalleryBuilder,MediaGalleryItemBuilder,SeparatorBuilder,SeparatorSpacingSize,SectionBuilder,TextDisplayBuilder,ActionRowBuilder,MessageFlags}=require('discord.js');
 if(!process.env.DISCORD_TOKEN||!process.env.CLIENT_ID){console.error('Missing DISCORD_TOKEN or CLIENT_ID.');process.exit(1);}
 const client=new Client({intents:[GatewayIntentBits.Guilds,GatewayIntentBits.GuildMembers,GatewayIntentBits.GuildMessages,GatewayIntentBits.MessageContent],partials:[Partials.Channel]});
 
@@ -54,6 +54,75 @@ function canRunCommand(member,command){
 async function getApplicationEmojiPool(){
  const emojis=await client.application.emojis.fetch();
  return [...emojis.values()];
+}
+
+const TICKET_PANEL_CHANNEL_ID='1578537591723131000';
+const TICKET_CATEGORIES={
+ general:{id:'1581105149407924274',staffRoles:ROLE_GROUPS.hr,label:'General Support'},
+ report:{id:'1581105202457608243',staffRoles:ROLE_GROUPS.hr,label:'Report'},
+ marketplace:{id:'1581105396205097062',staffRoles:ROLE_GROUPS.directive,label:'Marketplace'}
+};
+async function ensureTicketPanel(guild){
+ try{
+  const channel=await guild.channels.fetch(TICKET_PANEL_CHANNEL_ID).catch(()=>null);
+  if(!channel||!channel.isTextBased()||channel.guildId!==guild.id)return;
+  const recent=await channel.messages.fetch({limit:100});
+  const exists=recent.some(message=>message.author.id===client.user.id&&message.components.some(row=>row.components.some(button=>button.customId&&button.customId.startsWith('ticket_open:'))));
+  if(exists)return;
+  const buttons=new ActionRowBuilder().addComponents(
+   new ButtonBuilder().setCustomId('ticket_open:general').setLabel('General Support').setStyle(ButtonStyle.Primary),
+   new ButtonBuilder().setCustomId('ticket_open:report').setLabel('Report').setStyle(ButtonStyle.Secondary),
+   new ButtonBuilder().setCustomId('ticket_open:marketplace').setLabel('Marketplace').setStyle(ButtonStyle.Secondary)
+  );
+  await channel.send({content:'**NYCRP Assistance**\nChoose the type of ticket you would like to open:',components:[buttons]});
+  console.log('Ticket panel checked in '+guild.name);
+ }catch(e){console.error('Could not check/create ticket panel in '+guild.name,e);}
+}
+function ticketStaffAllowed(member,type){
+ const config=TICKET_CATEGORIES[type];
+ return !!(config&&config.staffRoles.some(roleId=>member.roles.cache.has(roleId)));
+}
+async function createTicketFromModal(i,type){
+ const config=TICKET_CATEGORIES[type];
+ if(!config)return i.reply({content:'That ticket type is invalid.',ephemeral:true});
+ await i.deferReply({ephemeral:true});
+ const allChannels=await i.guild.channels.fetch();
+ const existing=allChannels.find(channel=>channel&&channel.parentId===config.id&&channel.topic&&channel.topic.includes('ticket-owner:'+i.user.id+';')&&!channel.topic.includes(';ticket-closed:true'));
+ if(existing)return i.editReply('You already have an open '+config.label+' ticket: <#'+existing.id+'>.');
+ const category=await i.guild.channels.fetch(config.id).catch(()=>null);
+ if(!category||category.type!==ChannelType.GuildCategory)return i.editReply('The ticket category is missing or is not a category.');
+ const botMember=await i.guild.members.fetchMe();
+ const overwrites=[
+  {id:i.guild.id,deny:[PermissionFlagsBits.ViewChannel]},
+  {id:i.user.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.EmbedLinks]},
+  {id:botMember.id,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages]}
+ ];
+ for(const roleId of config.staffRoles)overwrites.push({id:roleId,allow:[PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.ReadMessageHistory,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.EmbedLinks]});
+ const safeName=i.user.username.toLowerCase().replace(/[^a-z0-9-]/g,'-').replace(/-+/g,'-').slice(0,20)||'member';
+ const ticket=await i.guild.channels.create({name:type+'-'+safeName,type:ChannelType.GuildText,parent:config.id,topic:'ticket-owner:'+i.user.id+';ticket-type:'+type,permissionOverwrites:overwrites,reason:'Ticket opened by '+i.user.tag});
+ const reason=i.fields.getTextInputValue('ticket_reason');
+ const info=i.fields.getTextInputValue('ticket_information')||'None provided';
+ const fence=String.fromCharCode(96).repeat(3);
+ const card={flags:MessageFlags.IsComponentsV2,components:[{type:17,components:[
+  {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722685086793768/PLACEHOLDER_9.png?ex=6b1dd3b8&is=6b1c8238&hm=327ca7990f543cfa7c17de7faf53a0840efdfbafc16c625203bea72f3aed2c2d&'}}]},
+  {type:14,spacing:2},
+  {type:9,components:[{type:10,content:"> <:pin:1580755170319671387> Hello! *You’ve opened a ticket. Our staff will be with you very shortly to assist you. They’ve already been pinged, so please **Do Not** ping staff, or else your ticket will be closed.*"}],accessory:{type:2,style:2,label:'Close Ticket',emoji:{id:'1580755103932088470',name:'no'},custom_id:'ticket_close'}},
+  {type:14,spacing:2},
+  {type:10,content:'**Ticket Reason**\n'+fence+reason.replace(/\x60/g,"'")+fence},
+  {type:14,spacing:1},
+  {type:10,content:'**Additional Information**\n'+fence+info.replace(/\x60/g,"'")+fence},
+  {type:14,spacing:2},
+  {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1dd3e9&is=6b1c8269&hm=a59a294a9f3605f77aa247870ac984373184196e2c2b2e5bda070a07bcd0acda&'}}]}
+ ]}]};
+ const controls=new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId('ticket_claim').setLabel('Claim').setEmoji({id:'1580755107312828446',name:'lock'}).setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('ticket_close').setLabel('Close Ticket').setEmoji({id:'1580755103932088470',name:'no'}).setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete Ticket').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
+ );
+ await ticket.send({content:'<@'+i.user.id+'>',allowedMentions:{users:[i.user.id]}});
+ await ticket.send(card);
+ await ticket.send({components:[controls]});
+ return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
 }
 
 // Lightweight JSON persistence avoids native SQLite build requirements on hosting panels.
@@ -123,9 +192,45 @@ client.on('guildMemberAdd',async member=>{
   await channel.send({flags:MessageFlags.IsComponentsV2,components:[section,links]});
  }catch(e){console.error('Could not send welcome message for '+member.user.tag,e);}
 });
-client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}}});
+client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}await ensureTicketPanel(guild);}setInterval(()=>{for(const guild of client.guilds.cache.values())ensureTicketPanel(guild);},60*60*1000);});
 client.on('interactionCreate',async i=>{
 if(i.isButton()&&i.guild){
+ if(i.customId.startsWith('ticket_open:')){
+  const type=i.customId.split(':')[1],config=TICKET_CATEGORIES[type];
+  if(!config)return i.reply({content:'Invalid ticket type.',ephemeral:true});
+  const modal=new ModalBuilder().setCustomId('ticket_modal:'+type).setTitle(config.label+' Ticket');
+  const reasonInput=new TextInputBuilder().setCustomId('ticket_reason').setLabel('What is this ticket about?').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000);
+  const infoInput=new TextInputBuilder().setCustomId('ticket_information').setLabel('Additional information (optional)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1500);
+  modal.addComponents(new ActionRowBuilder().addComponents(reasonInput),new ActionRowBuilder().addComponents(infoInput));
+  return i.showModal(modal);
+ }
+ if(['ticket_claim','ticket_close','ticket_delete'].includes(i.customId)){
+  const channel=i.channel,topic=channel&&channel.topic||'';
+  const ownerMatch=topic.match(/ticket-owner:(\d+)/),typeMatch=topic.match(/ticket-type:(general|report|marketplace)/);
+  if(!ownerMatch||!typeMatch)return i.reply({content:'This channel is not a recognized ticket.',ephemeral:true});
+  const ownerId=ownerMatch[1],type=typeMatch[1],member=await i.guild.members.fetch(i.user.id).catch(()=>null);
+  const isOwner=i.user.id===ownerId,isStaff=member&&ticketStaffAllowed(member,type);
+  if(i.customId==='ticket_claim'){
+   if(!isStaff)return i.reply({content:'Only the staff team assigned to this ticket type can claim it.',ephemeral:true});
+   if(topic.includes(';ticket-claimed:'))return i.reply({content:'This ticket has already been claimed.',ephemeral:true});
+   await channel.setTopic(topic+';ticket-claimed:'+i.user.id);
+   await channel.send('This ticket has been claimed by <@'+i.user.id+'>.');
+   return i.reply({content:'You claimed this ticket.',ephemeral:true});
+  }
+  if(i.customId==='ticket_close'){
+   if(!isOwner&&!isStaff)return i.reply({content:'Only the ticket opener or assigned staff team can close this ticket.',ephemeral:true});
+   if(topic.includes(';ticket-closed:true'))return i.reply({content:'This ticket is already closed.',ephemeral:true});
+   await channel.permissionOverwrites.edit(ownerId,{SendMessages:false,AddReactions:false});
+   await channel.setName('closed-'+channel.name.replace(/^closed-/,'').slice(0,85));
+   await channel.setTopic(topic+';ticket-closed:true');
+   await channel.send('Ticket closed by <@'+i.user.id+'>. Staff can still use the Delete Ticket button when ready.');
+   return i.reply({content:'Ticket closed.',ephemeral:true});
+  }
+  if(!isStaff)return i.reply({content:'Only the staff team assigned to this ticket type can delete it.',ephemeral:true});
+  await i.reply({content:'Deleting this ticket…',ephemeral:true});
+  return channel.delete('Ticket deleted by '+i.user.tag);
+ }
+
  const [kind,messageId]=i.customId.split(':');
  if((kind==='ssuvote_vote'||kind==='ssuvote_view')&&messageId){
   const record=ssuVotes[messageId];
@@ -140,6 +245,10 @@ if(i.isButton()&&i.guild){
   const mentions=record.voters.length?record.voters.map(id=>'<@'+id+'>').join('\n'):'No one has voted yet.';
   return i.reply({content:'**SSU Voters ('+record.voters.length+')**\n'+mentions,allowedMentions:{users:record.voters},ephemeral:true});
  }
+}
+if(i.isModalSubmit()&&i.guild&&i.customId.startsWith('ticket_modal:')){
+ const type=i.customId.split(':')[1];
+ try{return await createTicketFromModal(i,type);}catch(e){console.error('Ticket creation failed:',e);if(i.deferred||i.replied)return i.editReply('Could not create the ticket. Check the bot permissions and logs.');return i.reply({content:'Could not create the ticket. Check the bot permissions and logs.',ephemeral:true});}
 }
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
