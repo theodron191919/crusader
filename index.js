@@ -221,6 +221,8 @@ if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
  const recipient=await i.guild.members.fetch(staffUser.id).catch(()=>null);
  if(!recipient)return i.reply({content:'That member could not be found in this server.',ephemeral:true});
  if(!recipient.roles.cache.has('1579105161027133501'))return i.reply({content:'Feedback can only be submitted for members with the designated staff role.',ephemeral:true});
+ const feedbackChannel=await i.guild.channels.fetch('1578548814044864673').catch(()=>null);
+ if(!feedbackChannel||!feedbackChannel.isTextBased()||!feedbackChannel.guildId||feedbackChannel.guildId!==i.guildId)return i.reply({content:'The staff feedback channel could not be found in this server or is not a text channel.',ephemeral:true});
  const stars='<:star:1580755147955634216>'.repeat(rating);
  const components=[{
   type:17,
@@ -233,8 +235,8 @@ if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
   ]
  }];
  try{
-  await i.channel.send({content:'<@'+staffUser.id+'>',allowedMentions:{users:[staffUser.id]}});
-  await i.channel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[]}});
+  await feedbackChannel.send({content:'<@'+staffUser.id+'>',allowedMentions:{users:[staffUser.id]}});
+  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[]}});
   return i.reply({content:'Staff feedback submitted successfully.',ephemeral:true});
  }catch(e){
   console.error('Staff feedback submission failed:',e);
