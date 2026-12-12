@@ -89,6 +89,7 @@ cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a s
 cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce that an SSU session has started').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssd').setDescription('Announce a session shutdown').toJSON());
+cmds.push(new SlashCommandBuilder().setName('staff').setDescription('Staff-related commands').addSubcommand(sub=>sub.setName('feedback').setDescription('Submit feedback for a staff member').addUserOption(o=>o.setName('member').setDescription('Staff member receiving feedback').setRequired(true)).addIntegerOption(o=>o.setName('rating').setDescription('Rating from 1 to 5 stars').setRequired(true).setMinValue(1).setMaxValue(5)).addStringOption(o=>o.setName('notes').setDescription('Feedback notes').setRequired(false))).toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
 function durText(ms){if(ms%86400000===0)return ms/86400000+'d';if(ms%3600000===0)return ms/3600000+'h';if(ms%60000===0)return ms/60000+'m';return ms/1000+'s';}
@@ -141,6 +142,33 @@ if(i.isButton()&&i.guild){
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
+ const staffUser=i.options.getUser('member');
+ const rating=i.options.getInteger('rating');
+ const notes=i.options.getString('notes')||'None';
+ const recipient=await i.guild.members.fetch(staffUser.id).catch(()=>null);
+ if(!recipient)return i.reply({content:'That member could not be found in this server.',ephemeral:true});
+ if(!recipient.roles.cache.has('1579105161027133501'))return i.reply({content:'Feedback can only be submitted for members with the designated staff role.',ephemeral:true});
+ const stars='<:star:1580755147955634216>'.repeat(rating);
+ const components=[{
+  type:17,
+  components:[
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722669450690630/PLACEHOLDER_6.png?ex=6b1dd3b4&is=6b1c8234&hm=fbb674b1cce220d4e9eb7e3bea7a28802c0f660d7fb209437253ff6d25acac2b&'}}]},
+   {type:14,spacing:2},
+   {type:10,content:'<:sword:1580755126900097034> **Staff Member:** <@'+staffUser.id+'>\n\n<:sparkle:1580755132768067674> **Rating:** '+stars+'\n\n<:book:1580755129563619460> **Notes:** '+notes},
+   {type:14,spacing:2},
+   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1dd3e9&is=6b1c8269&hm=a59a294a9f3605f77aa247870ac984373184196e2c2b2e5bda070a07bcd0acda&'}}]}
+  ]
+ }];
+ try{
+  await i.channel.send({content:'<@'+staffUser.id+'>',allowedMentions:{users:[staffUser.id]}});
+  await i.channel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[]}});
+  return i.reply({content:'Staff feedback submitted successfully.',ephemeral:true});
+ }catch(e){
+  console.error('Staff feedback submission failed:',e);
+  return i.reply({content:'Could not submit staff feedback. Check the bot logs.',ephemeral:true}).catch(()=>{});
+ }
+}
 if(i.commandName==='ssd'){
  if(!canRunCommand(mod,'ssd'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const components=[{
