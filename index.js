@@ -38,6 +38,7 @@ const COMMAND_ACCESS={
  emojilist:ROLE_GROUPS.gameStaff,
  promote:ROLE_GROUPS.hr,
  infract:ROLE_GROUPS.hr,
+ caselogs:ROLE_GROUPS.hr,
  ssuvote:ROLE_GROUPS.directive,
  ssustart:ROLE_GROUPS.directive,
  ssd:ROLE_GROUPS.directive,
@@ -89,6 +90,7 @@ cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a s
 cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce that an SSU session has started').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssd').setDescription('Announce a session shutdown').toJSON());
+cmds.push(new SlashCommandBuilder().setName('caselogs').setDescription('View a staff member’s previous promotions and infractions').addUserOption(o=>o.setName('user').setDescription('Staff member to look up').setRequired(true)).toJSON());
 cmds.push(new SlashCommandBuilder().setName('staff').setDescription('Staff-related commands').addSubcommand(sub=>sub.setName('feedback').setDescription('Submit feedback for a staff member').addUserOption(o=>o.setName('member').setDescription('Staff member receiving feedback').setRequired(true)).addIntegerOption(o=>o.setName('rating').setDescription('Rating from 1 to 5 stars').setRequired(true).setMinValue(1).setMaxValue(5)).addStringOption(o=>o.setName('notes').setDescription('Feedback notes').setRequired(false))).toJSON());
 const help='**Crusader commands**\n?ban @user [reason]\n?softban @user [reason]\n?kick @user [reason]\n?warn @user [reason]\n?timeout @user 10m [reason]\n?emojiadd (Ownership only)\n?emojilist\n?commands\nSlash commands also work.';
 function parseDur(s){const re=/(\d+)([smhdw])/gi;let total=0,m,used='';while((m=re.exec(s))){total+=+m[1]*({s:1000,m:60000,h:3600000,d:86400000,w:604800000}[m[2].toLowerCase()]);used+=m[0];}return total&&used.toLowerCase()===s.toLowerCase()&&total<=28*86400000?total:null;}
@@ -142,6 +144,76 @@ if(i.isButton()&&i.guild){
 if(!i.isChatInputCommand()||!i.guild)return;
 const mod=await i.guild.members.fetch(i.user.id).catch(()=>null);
 if(!mod)return i.reply({content:'Could not verify your server roles.',ephemeral:true});
+if(i.commandName==='caselogs'){
+ if(!canRunCommand(mod,'caselogs'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ const user=i.options.getUser('user');
+ await i.deferReply({ephemeral:true});
+ const sources=[
+  {kind:'Promotion',id:'1578552112894185673'},
+  {kind:'Infraction',id:INFRACTION_CHANNEL_ID}
+ ];
+ const extractText=(value)=>{
+  if(!value)return '';
+  if(Array.isArray(value))return value.map(extractText).filter(Boolean).join('\n');
+  if(typeof value==='string')return '';
+  if(typeof value!=='object')return '';
+  let out=typeof value.content==='string'?value.content:'';
+  for(const key of ['components','accessory','embeds','fields'])if(value[key])out+='\n'+extractText(value[key]);
+  if(typeof value.description==='string')out+='\n'+value.description;
+  if(typeof value.title==='string')out+='\n'+value.title;
+  if(typeof value.name==='string'&&typeof value.value==='string')out+='\n'+value.name+': '+value.value;
+  return out;
+ };
+ const records=[];
+ try{
+  for(const source of sources){
+   const channel=await client.channels.fetch(source.id).catch(()=>null);
+   if(!channel||!channel.isTextBased()||!channel.messages||channel.guildId!==i.guild.id){
+    console.warn('Case log channel unavailable or belongs to another server: '+source.id);
+    continue;
+   }
+   let before;
+   while(true){
+    const batch=await channel.messages.fetch({limit:100,...(before?{before}:{})});
+    if(!batch.size)break;
+    for(const message of batch.values()){
+     if(!message.components||!message.components.length)continue;
+     const raw=message.components.map(component=>component.toJSON?component.toJSON():component);
+     const body=extractText(raw);
+     if(body.includes('<@'+user.id+'>')||body.includes('<@!'+user.id+'>')){
+      records.push({kind:source.kind,createdAt:message.createdAt,body});
+     }
+    }
+    before=batch.last().id;
+    if(batch.size<100)break;
+   }
+  }
+  records.sort((a,b)=>a.createdAt-b.createdAt);
+  if(!records.length)return i.editReply('No previous promotions or infractions were found for '+user.tag+'.');
+  const lines=records.map((record,index)=>{
+   const clean=record.body.replace(/\n{3,}/g,'\n\n').trim();
+   return '**'+(index+1)+'. '+record.kind+' — '+record.createdAt.toLocaleString()+'**\n'+clean;
+  });
+  const chunks=[];
+  let current='**Case logs for '+user.tag+'** — '+records.length+' record(s)\n\n';
+  for(const line of lines){
+   const addition=line+'\n\n';
+   if((current+addition).length>1850&&current.trim()){
+    chunks.push(current.trim());
+    current='**Case logs continued for '+user.tag+'**\n\n';
+   }
+   current+=addition;
+  }
+  if(current.trim())chunks.push(current.trim());
+  await i.editReply({content:chunks[0],allowedMentions:{parse:[]}});
+  for(const chunk of chunks.slice(1))await i.followUp({content:chunk,ephemeral:true,allowedMentions:{parse:[]}});
+ }catch(e){
+  console.error('Case logs lookup failed:',e);
+  if(i.replied||i.deferred)return i.editReply('Could not retrieve the case logs. Check that I can view the promotion and infraction channels, then check the bot logs.');
+  return i.reply({content:'Could not retrieve the case logs. Check the bot logs.',ephemeral:true});
+ }
+ return;
+}
 if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
  const staffUser=i.options.getUser('member');
  const rating=i.options.getInteger('rating');
