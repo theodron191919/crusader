@@ -524,8 +524,7 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
-  await channel.send('<@'+user.id+'>');
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[],roles:[]}};
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[user.id],roles:[]}};
   const announcementMessage=await channel.send(announcement);
   await announcementMessage.startThread({name:'information'});
   let dmSent=true;
@@ -565,8 +564,7 @@ if(i.commandName==='promote'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
-  await channel.send('<@'+user.id+'>');
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[user.id],roles:[]}};
   await channel.send(announcement);
   let dmSent=true;
   try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM promotion to '+user.tag,dmError);}
