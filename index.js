@@ -273,6 +273,21 @@ if(['claim','unclaim','rename','add','remove','close','closerequest','delete'].i
  if(i.commandName==='closerequest'){const hours=i.options.getInteger('hours'),at=Date.now()+hours*3600000;await ch.setTopic(tset(t,'ticket-close-request-at',at));scheduleTicketCloseRequest(ch,at);await ch.send('A ticket closure has been scheduled for '+hours+' hour(s) from now by <@'+i.user.id+'>.');return i.reply({content:'This ticket is scheduled to close in '+hours+' hour(s). It will then be deleted 6 hours after closing unless reopened.',ephemeral:true});}
  if(i.commandName==='delete'){await i.reply({content:'Deleting this ticket…',ephemeral:true});return ch.delete('Ticket deleted by '+i.user.tag);}
 }
+if(i.commandName==='close'){
+ await i.deferReply({ephemeral:true});
+ const ch=i.channel,t=ch&&ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');
+ if(!owner||!TICKET_CATEGORIES[type])return i.editReply('Use /close inside a recognized ticket channel.');
+ const staff=ticketStaffAllowed(mod,type),opener=i.user.id===owner;
+ if(!staff&&!opener)return i.editReply('You do not have permission to close this ticket.');
+ if(t.includes(';ticket-closed:true'))return i.editReply('This ticket is already closed.');
+ try{
+  const closed=await closeTicketChannel(ch,i.user.id);
+  return i.editReply(closed?'Ticket closed. It will be deleted in 6 hours unless reopened.':'This ticket could not be closed.');
+ }catch(e){
+  console.error('Slash /close failed:',e);
+  return i.editReply('Could not close this ticket. Check the bot logs.');
+ }
+}
 if(i.commandName==='caselogs'){
  if(!canRunCommand(mod,'caselogs'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
  const user=i.options.getUser('user');
