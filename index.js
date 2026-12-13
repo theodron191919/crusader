@@ -136,9 +136,10 @@ async function createTicketFromModal(i,type){
   new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete Ticket').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
  );
  const notifyRoles=[ROLES.hr,ROLES.shr,...(type==='marketplace'?[ROLES.directive]:[])];
- await ticket.send({content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{roles:notifyRoles,users:[i.user.id]}});
+ card.components[0].components.unshift({type:10,content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>'});
+ card.components[0].components.push(controls.toJSON());
+ card.allowedMentions={parse:[],roles:notifyRoles,users:[i.user.id]};
  await ticket.send(card);
- await ticket.send({components:[controls]});
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
 }
 
@@ -230,13 +231,14 @@ if((i.isButton()||i.isStringSelectMenu())&&i.guild){
   return i.showModal(modal);
  }
  if(['ticket_claim','ticket_close','ticket_delete','ticket_reopen'].includes(i.customId)){
-  const ch=i.channel,t=ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');if(!owner||!TICKET_CATEGORIES[type])return i.reply({content:'This channel is not a recognized ticket.',ephemeral:true});
+  await i.deferReply({ephemeral:true});
+  const ch=i.channel,t=ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');if(!owner||!TICKET_CATEGORIES[type])return i.editReply('This channel is not a recognized ticket.');
   const m=await i.guild.members.fetch(i.user.id).catch(()=>null),staff=m&&ticketStaffAllowed(m,type),opener=i.user.id===owner;
-  if(!staff&&!(opener&&(i.customId==='ticket_close'||i.customId==='ticket_reopen')))return i.reply({content:'You do not have permission to manage this ticket.',ephemeral:true});
-  if(i.customId==='ticket_claim'){if(tval(t,'ticket-claimed'))return i.reply({content:'This ticket is already claimed.',ephemeral:true});await ch.setTopic(tset(t,'ticket-claimed',i.user.id));await ch.send('This ticket has been claimed by <@'+i.user.id+'>.');return i.reply({content:'Ticket claimed.',ephemeral:true});}
-  if(i.customId==='ticket_close'){if(t.includes(';ticket-closed:true'))return i.reply({content:'This ticket is already closed.',ephemeral:true});await closeTicketChannel(ch,i.user.id);return i.reply({content:'Ticket closed. It will be deleted in 6 hours unless reopened.',ephemeral:true});}
-  if(i.customId==='ticket_reopen'){if(!t.includes(';ticket-closed:true'))return i.reply({content:'This ticket is not closed.',ephemeral:true});for(const id of [owner,...TICKET_CATEGORIES[type].staffRoles,...tval(t,'ticket-added').split(',').filter(Boolean)])await ch.permissionOverwrites.edit(id,{SendMessages:true,AddReactions:true}).catch(()=>{});await ch.setTopic(t.replace(';ticket-closed:true','').replace(/;ticket-closed-at:[^;]*/,'').replace(/;ticket-close-request-at:[^;]*/,''));await ch.setName(ch.name.replace(/^closed-/,'').slice(0,100));await ch.send('Ticket reopened by <@'+i.user.id+'>.');return i.reply({content:'Ticket reopened.',ephemeral:true});}
-  await i.reply({content:'Deleting this ticket…',ephemeral:true});return ch.delete('Ticket deleted by '+i.user.tag);
+  if(!staff&&!(opener&&(i.customId==='ticket_close'||i.customId==='ticket_reopen')))return i.editReply('You do not have permission to manage this ticket.');
+  if(i.customId==='ticket_claim'){if(tval(t,'ticket-claimed'))return i.editReply('This ticket is already claimed.');await ch.setTopic(tset(t,'ticket-claimed',i.user.id));await ch.send('This ticket has been claimed by <@'+i.user.id+'>.');return i.editReply('Ticket claimed.');}
+  if(i.customId==='ticket_close'){if(t.includes(';ticket-closed:true'))return i.editReply('This ticket is already closed.');await closeTicketChannel(ch,i.user.id);return i.editReply('Ticket closed. It will be deleted in 6 hours unless reopened.');}
+  if(i.customId==='ticket_reopen'){if(!t.includes(';ticket-closed:true'))return i.editReply('This ticket is not closed.');for(const id of [owner,...TICKET_CATEGORIES[type].staffRoles,...tval(t,'ticket-added').split(',').filter(Boolean)])await ch.permissionOverwrites.edit(id,{SendMessages:true,AddReactions:true}).catch(()=>{});await ch.setTopic(t.replace(';ticket-closed:true','').replace(/;ticket-closed-at:[^;]*/,'').replace(/;ticket-close-request-at:[^;]*/,''));await ch.setName(ch.name.replace(/^closed-/,'').slice(0,100));await ch.send('Ticket reopened by <@'+i.user.id+'>.');return i.editReply('Ticket reopened.');}
+  await i.editReply('Deleting this ticket…');return ch.delete('Ticket deleted by '+i.user.tag);
  }
  const [kind,messageId]=i.customId.split(':');
  if((kind==='ssuvote_vote'||kind==='ssuvote_view')&&messageId){
@@ -362,8 +364,8 @@ if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
   ]
  }];
  try{
-  await feedbackChannel.send({content:'<@'+staffUser.id+'>',allowedMentions:{users:[staffUser.id]}});
-  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[]}});
+  components[0].components.unshift({type:10,content:'<@'+staffUser.id+'>'});
+  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[],users:[staffUser.id]}});
   return i.reply({content:'Staff feedback submitted successfully.',ephemeral:true});
  }catch(e){
   console.error('Staff feedback submission failed:',e);
@@ -407,8 +409,9 @@ if(i.commandName==='ssustart'){
   ]
  }];
  try{
-  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
-  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:buildSsuStartComponents(0)});
+  const startComponents=buildSsuStartComponents(0);
+  startComponents[0].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:startComponents,allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   await i.reply({content:'SSU start announcement posted. ERLC information is currently set to 0/null; no ERLC data is being fetched.',ephemeral:true});
   const startedAt=Date.now();
   const timer=setInterval(async()=>{
@@ -441,8 +444,8 @@ if(i.commandName==='ssuvote'){
   ]}
  ];
  try{
-  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
-  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents});
+  cardComponents[0].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents,allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
   return i.reply({content:'SSU vote posted successfully.',ephemeral:true});
@@ -510,7 +513,7 @@ if(i.commandName==='infract'){
     }
    }
   }
-  const card=new ContainerBuilder()
+  const card=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<@'+user.id+'>'+(thirdStrike?'\nYou have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.':'')))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722672315400314/PLACEHOLDER_5.png?ex=6b1c8235&is=6b1b30b5&hm=fb21a0870aaa91de105ff419f0db3a21df88ffe99f006b5a4f7421e9a9b2bb49&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:book:1580755129563619460> NYCRP - Infraction <:hammer:1580755115781132288>'))
@@ -527,8 +530,7 @@ if(i.commandName==='infract'){
   await announcementMessage.startThread({name:'information'});
   let dmSent=true;
   try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM infraction to '+user.tag,dmError);}
-  if(thirdStrike)await channel.send('<@'+user.id+'> You have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.');
-  return i.editReply('Issued '+punishment+' to '+user.tag+(convertedWarning?' (three warnings cleared and converted into a strike).':'')+(thirdStrike?' The 24-hour appeal notice was sent.':'')+(dmSent?' A copy was sent by DM.':' Could not DM the user; their privacy settings may block messages.'));
+    return i.editReply('Issued '+punishment+' to '+user.tag+(convertedWarning?' (three warnings cleared and converted into a strike).':'')+(thirdStrike?' The 24-hour appeal notice was sent.':'')+(dmSent?' A copy was sent by DM.':' Could not DM the user; their privacy settings may block messages.'));
  }catch(e){console.error('Infraction command failed:',e);return i.editReply('The infraction could not be completed. Check the bot logs.');}
 }
 if(i.commandName==='promote'){
@@ -553,7 +555,7 @@ if(i.commandName==='promote'){
  if(channel.guildId!==i.guild.id)return i.editReply('Run this command in the server that owns the promotion announcement channel.');
  try{
   await target.roles.add(role,'Promotion issued by '+i.user.tag+': '+reason);
-  const card=new ContainerBuilder()
+  const card=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<@'+user.id+'>'))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722674118697091/PLACEHOLDER_4.png?ex=6b1c8235&is=6b1b30b5&hm=7191ab6a0f7ff687679773f8c0b39473600091b45f85c09387a53a743854bb56&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:sparkle:1580755132768067674> NYCRP - Promotion <:sparkle:1580755132768067674>'))
