@@ -138,6 +138,7 @@ async function createTicketFromModal(i,type){
  const notifyRoles=[ROLES.hr,ROLES.shr,...(type==='marketplace'?[ROLES.directive]:[])];
  card.components.push(controls.toJSON());
  await ticket.send({content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{parse:[],roles:notifyRoles,users:[i.user.id]}});
+ card.allowedMentions={parse:[]};
  await ticket.send(card);
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
 }
@@ -379,7 +380,7 @@ if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
  }];
  try{
   await feedbackChannel.send({content:'<@'+staffUser.id+'>',allowedMentions:{parse:[],users:[staffUser.id]}});
-  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components});
+  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[]}});
   return i.reply({content:'Staff feedback submitted successfully.',ephemeral:true});
  }catch(e){
   console.error('Staff feedback submission failed:',e);
@@ -537,7 +538,7 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
   await channel.send({content:'<@'+user.id+'>'+(thirdStrike?'\nYou have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.':''),allowedMentions:{parse:[],users:[user.id]}});
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[]}};
   const announcementMessage=await channel.send(announcement);
   await announcementMessage.startThread({name:'information'});
   let dmSent=true;
@@ -578,7 +579,7 @@ if(i.commandName==='promote'){
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
   await channel.send({content:'<@'+user.id+'>',allowedMentions:{parse:[],users:[user.id]}});
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[]}};
   await channel.send(announcement);
   let dmSent=true;
   try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM promotion to '+user.tag,dmError);}
