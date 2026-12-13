@@ -436,7 +436,6 @@ if(i.commandName==='ssuvote'){
    {type:10,content:'*Remember, if you vote you are **required** to join or face punishment*'},
    {type:14,spacing:1},
    {type:10,content:'<:pin:1580755170319671387> **Votes Required:** 12\n<:sparkle:1580755132768067674> **Votes:** 0'},
-   {type:14,spacing:1},
    {type:1,components:[
     {type:2,style:2,label:'VOTE (0)',emoji:{id:'1580755147955634216',name:'star'},custom_id:'ssuvote_vote:'+voteId},
     {type:2,style:2,label:'View Voters',emoji:{id:'1580755129563619460',name:'book'},custom_id:'ssuvote_view:'+voteId}
@@ -444,7 +443,7 @@ if(i.commandName==='ssuvote'){
   ]}
  ];
  try{
-  cardComponents[0].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
+  cardComponents[1].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
   const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents,allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
@@ -522,7 +521,6 @@ if(i.commandName==='infract'){
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
-   .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
   const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[user.id],roles:[]}};
   const announcementMessage=await channel.send(announcement);
