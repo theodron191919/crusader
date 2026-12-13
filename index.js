@@ -122,7 +122,7 @@ async function createTicketFromModal(i,type){
  const card={flags:MessageFlags.IsComponentsV2,components:[{type:17,components:[
   {type:12,items:[{media:{url:'https://cdn.discordapp.com/attachments/1579163037196091433/1580722685086793768/PLACEHOLDER_9.png?ex=6b1dd3b8&is=6b1c8238&hm=327ca7990f543cfa7c17de7faf53a0840efdfbafc16c625203bea72f3aed2c2d&'}}]},
   {type:14,spacing:2},
-  {type:9,components:[{type:10,content:"> <:pin:1580755170319671387> Hello! *You’ve opened a ticket. Our staff will be with you very shortly to assist you. They’ve already been pinged, so please **Do Not** ping staff, or else your ticket will be closed.*"}],accessory:{type:2,style:2,label:'Close Ticket',emoji:{id:'1580755103932088470',name:'no'},custom_id:'ticket_close'}},
+  {type:9,components:[{type:10,content:"> <:pin:1580755170319671387> Hello! *You’ve opened a ticket. Our staff will be with you very shortly to assist you. They’ve already been pinged, so please **Do Not** ping staff, or else your ticket will be closed.*"}],accessory:{type:2,style:2,label:'Close Ticket',emoji:{id:'1580755103932088470',name:'no'},custom_id:'ticket_close_header'}},
   {type:14,spacing:2},
   {type:10,content:'**Ticket Reason**\n'+fence+reason.replace(/\x60/g,"'")+fence},
   {type:14,spacing:1},
@@ -230,13 +230,13 @@ if((i.isButton()||i.isStringSelectMenu())&&i.guild){
   modal.addComponents(new ActionRowBuilder().addComponents(reasonInput),new ActionRowBuilder().addComponents(infoInput));
   return i.showModal(modal);
  }
- if(['ticket_claim','ticket_close','ticket_delete','ticket_reopen'].includes(i.customId)){
+ if(['ticket_claim','ticket_close','ticket_close_header','ticket_delete','ticket_reopen'].includes(i.customId)){
   await i.deferReply({ephemeral:true});
   const ch=i.channel,t=ch.topic||'',owner=tval(t,'ticket-owner'),type=tval(t,'ticket-type');if(!owner||!TICKET_CATEGORIES[type])return i.editReply('This channel is not a recognized ticket.');
   const m=await i.guild.members.fetch(i.user.id).catch(()=>null),staff=m&&ticketStaffAllowed(m,type),opener=i.user.id===owner;
-  if(!staff&&!(opener&&(i.customId==='ticket_close'||i.customId==='ticket_reopen')))return i.editReply('You do not have permission to manage this ticket.');
+  if(!staff&&!(opener&&(['ticket_close','ticket_close_header','ticket_reopen'].includes(i.customId))))return i.editReply('You do not have permission to manage this ticket.');
   if(i.customId==='ticket_claim'){if(tval(t,'ticket-claimed'))return i.editReply('This ticket is already claimed.');await ch.setTopic(tset(t,'ticket-claimed',i.user.id));await ch.send('This ticket has been claimed by <@'+i.user.id+'>.');return i.editReply('Ticket claimed.');}
-  if(i.customId==='ticket_close'){if(t.includes(';ticket-closed:true'))return i.editReply('This ticket is already closed.');await closeTicketChannel(ch,i.user.id);return i.editReply('Ticket closed. It will be deleted in 6 hours unless reopened.');}
+  if(i.customId==='ticket_close'||i.customId==='ticket_close_header'){if(t.includes(';ticket-closed:true'))return i.editReply('This ticket is already closed.');await closeTicketChannel(ch,i.user.id);return i.editReply('Ticket closed. It will be deleted in 6 hours unless reopened.');}
   if(i.customId==='ticket_reopen'){if(!t.includes(';ticket-closed:true'))return i.editReply('This ticket is not closed.');for(const id of [owner,...TICKET_CATEGORIES[type].staffRoles,...tval(t,'ticket-added').split(',').filter(Boolean)])await ch.permissionOverwrites.edit(id,{SendMessages:true,AddReactions:true}).catch(()=>{});await ch.setTopic(t.replace(';ticket-closed:true','').replace(/;ticket-closed-at:[^;]*/,'').replace(/;ticket-close-request-at:[^;]*/,''));await ch.setName(ch.name.replace(/^closed-/,'').slice(0,100));await ch.send('Ticket reopened by <@'+i.user.id+'>.');return i.editReply('Ticket reopened.');}
   await i.editReply('Deleting this ticket…');return ch.delete('Ticket deleted by '+i.user.tag);
  }
