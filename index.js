@@ -136,9 +136,8 @@ async function createTicketFromModal(i,type){
   new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete Ticket').setEmoji('🗑️').setStyle(ButtonStyle.Secondary)
  );
  const notifyRoles=[ROLES.hr,ROLES.shr,...(type==='marketplace'?[ROLES.directive]:[])];
- card.components[0].components.unshift({type:10,content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>'});
  card.components.push(controls.toJSON());
- card.allowedMentions={parse:[],roles:notifyRoles,users:[i.user.id]};
+ await ticket.send({content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>',allowedMentions:{parse:[],roles:notifyRoles,users:[i.user.id]}});
  await ticket.send(card);
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
 }
@@ -379,8 +378,8 @@ if(i.commandName==='staff'&&i.options.getSubcommand()==='feedback'){
   ]
  }];
  try{
-  components[0].components.unshift({type:10,content:'<@'+staffUser.id+'>'});
-  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components,allowedMentions:{parse:[],users:[staffUser.id]}});
+  await feedbackChannel.send({content:'<@'+staffUser.id+'>',allowedMentions:{parse:[],users:[staffUser.id]}});
+  await feedbackChannel.send({flags:MessageFlags.IsComponentsV2,components});
   return i.reply({content:'Staff feedback submitted successfully.',ephemeral:true});
  }catch(e){
   console.error('Staff feedback submission failed:',e);
@@ -425,8 +424,8 @@ if(i.commandName==='ssustart'){
  }];
  try{
   const startComponents=buildSsuStartComponents(0);
-  startComponents[0].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
-  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:startComponents,allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
+  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:startComponents});
   await i.reply({content:'SSU start announcement posted. ERLC information is currently set to 0/null; no ERLC data is being fetched.',ephemeral:true});
   const startedAt=Date.now();
   const timer=setInterval(async()=>{
@@ -458,8 +457,8 @@ if(i.commandName==='ssuvote'){
   ]}
  ];
  try{
-  cardComponents[1].components.unshift({type:10,content:'@here <@&1579170843039236127>'});
-  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents,allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
+  await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
+  const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:cardComponents});
   ssuVotes[voteId]={guildId:i.guild.id,channelId:i.channel.id,messageId:message.id,voters:[]};
   saveSsuVotes();
   return i.reply({content:'SSU vote posted successfully.',ephemeral:true});
@@ -527,7 +526,7 @@ if(i.commandName==='infract'){
     }
    }
   }
-  const card=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<@'+user.id+'>'+(thirdStrike?'\nYou have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.':'')))
+  const card=new ContainerBuilder()
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722672315400314/PLACEHOLDER_5.png?ex=6b1c8235&is=6b1b30b5&hm=fb21a0870aaa91de105ff419f0db3a21df88ffe99f006b5a4f7421e9a9b2bb49&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:book:1580755129563619460> NYCRP - Infraction <:hammer:1580755115781132288>'))
@@ -537,7 +536,8 @@ if(i.commandName==='infract'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**Punishment:** '+punishment+'\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*Signed, '+mod.displayName+'*'))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[user.id],roles:[]}};
+  await channel.send({content:'<@'+user.id+'>'+(thirdStrike?'\nYou have reached three strikes, and you have 24 hours to appeal any of them or face termination from the staff team.':''),allowedMentions:{parse:[],users:[user.id]}});
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   const announcementMessage=await channel.send(announcement);
   await announcementMessage.startThread({name:'information'});
   let dmSent=true;
@@ -567,7 +567,7 @@ if(i.commandName==='promote'){
  if(channel.guildId!==i.guild.id)return i.editReply('Run this command in the server that owns the promotion announcement channel.');
  try{
   await target.roles.add(role,'Promotion issued by '+i.user.tag+': '+reason);
-  const card=new ContainerBuilder().addTextDisplayComponents(new TextDisplayBuilder().setContent('<@'+user.id+'>'))
+  const card=new ContainerBuilder()
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722674118697091/PLACEHOLDER_4.png?ex=6b1c8235&is=6b1b30b5&hm=7191ab6a0f7ff687679773f8c0b39473600091b45f85c09387a53a743854bb56&')))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('## <:sparkle:1580755132768067674> NYCRP - Promotion <:sparkle:1580755132768067674>'))
@@ -577,7 +577,8 @@ if(i.commandName==='promote'){
    .addTextDisplayComponents(new TextDisplayBuilder().setContent('**User:** <@'+user.id+'>\n\n**New Rank:** <@&'+role.id+'>\n\n**Reason:** '+reason+'\n\n**Notes:** '+notes))
    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large))
    .addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1579163037196091433/1580722890935115906/S_20.png?ex=6b1d2b29&is=6b1bd9a9&hm=58d9cf04c2d721f8bbcdfd4681857e735ba57d6eb0ee2ee236625cced0a8224a&')));
-  const announcement={flags:MessageFlags.IsComponentsV2,components:[card],allowedMentions:{parse:[],users:[user.id],roles:[]}};
+  await channel.send({content:'<@'+user.id+'>',allowedMentions:{parse:[],users:[user.id]}});
+  const announcement={flags:MessageFlags.IsComponentsV2,components:[card]};
   await channel.send(announcement);
   let dmSent=true;
   try{await target.send(announcement);}catch(dmError){dmSent=false;console.error('Could not DM promotion to '+user.tag,dmError);}
