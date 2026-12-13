@@ -137,7 +137,7 @@ async function createTicketFromModal(i,type){
  );
  const notifyRoles=[ROLES.hr,ROLES.shr,...(type==='marketplace'?[ROLES.directive]:[])];
  card.components[0].components.unshift({type:10,content:notifyRoles.map(roleId=>'<@&'+roleId+'>').join(' ')+' <@'+i.user.id+'>'});
- card.components[0].components.push(controls.toJSON());
+ card.components.push(controls.toJSON());
  card.allowedMentions={parse:[],roles:notifyRoles,users:[i.user.id]};
  await ticket.send(card);
  return i.editReply('Your '+config.label+' ticket has been created: <#'+ticket.id+'>.');
