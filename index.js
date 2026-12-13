@@ -219,7 +219,7 @@ client.on('guildMemberAdd',async member=>{
 });
 client.once('ready',async()=>{console.log('Crusader online: '+client.user.tag);for(const guild of client.guilds.cache.values()){try{await guild.commands.set(cmds);console.log('Synced '+cmds.length+' slash commands to '+guild.name);}catch(e){console.error('Command sync error in '+guild.name,e);}await ensureTicketPanel(guild);await restoreTicketTimers(guild);}setInterval(()=>{for(const guild of client.guilds.cache.values())ensureTicketPanel(guild);},60*60*1000);});
 client.on('interactionCreate',async i=>{
-if(i.isButton()&&i.guild){
+if((i.isButton()||i.isStringSelectMenu())&&i.guild){
  if(i.isStringSelectMenu()&&i.customId==='nycrp_ticket_type'){
   const type=i.values[0],config=TICKET_CATEGORIES[type];
   if(!config)return i.reply({content:'Invalid ticket type.',ephemeral:true});
