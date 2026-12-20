@@ -44,6 +44,8 @@ const COMMAND_ACCESS={
  ssd:ROLE_GROUPS.directive,
  erlcAdmin:ROLE_GROUPS.directive,
  erlcUnadmin:ROLE_GROUPS.directive,
+ erlcMod:ROLE_GROUPS.directive,
+ erlcKick:ROLE_GROUPS.gameStaff,
  erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
  erlcBasic:ROLE_GROUPS.gameStaff
 };
@@ -54,6 +56,30 @@ function canRunCommand(member,command){
 async function getApplicationEmojiPool(){
  const emojis=await client.application.emojis.fetch();
  return [...emojis.values()];
+}
+async function erlcApiRequest(path,method='GET',body){
+ const key=process.env.ERLC_API_KEY||process.env.ERLC_SERVER_KEY;
+ if(!key)throw new Error('Missing ERLC_API_KEY environment variable.');
+ const response=await fetch('https://api.erlc.gg'+path,{method,headers:{'server-key':key,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+ let data={};try{data=await response.json();}catch{}
+ if(!response.ok)throw new Error((data&&data.message)||('ER:LC API returned HTTP '+response.status));
+ return data;
+}
+async function getErlcServerStats(){
+ const data=await erlcApiRequest('/v2/server?Players=true&Queue=true');
+ const players=Array.isArray(data.Players)?data.Players:[];
+ const ownerId=String(data.OwnerId??'Unavailable');
+ const ownerPlayer=players.find(p=>{const parts=String(p.Player||'').split(':');return parts.length>1&&parts[1]===ownerId;});
+ return {online:Number(data.CurrentPlayers)||0,owner:ownerPlayer?String(ownerPlayer.Player).split(':')[0]:ownerId,queue:Array.isArray(data.Queue)?data.Queue.length:0};
+}
+async function runErlcCommand(action,player,reason){
+ const safePlayer=String(player||'').trim();
+ if(!/^[A-Za-z0-9_]{3,20}$/.test(safePlayer))throw new Error('Enter a valid Roblox username (3–20 letters, numbers, or underscores).');
+ const safeReason=String(reason||'').replace(/[\\r\\n]/g,' ').replace(/\\s+/g,' ').trim().slice(0,150);
+ const command=':'+action+' '+safePlayer+(['kick','ban'].includes(action)&&safeReason?' '+safeReason:'');
+ const result=await erlcApiRequest('/v2/server/command','POST',{command});
+ if(result.message&&result.message.toLowerCase()!=='success')throw new Error(result.message);
+ return command;
 }
 
 const TICKET_PANEL_CHANNEL_ID='1578537591723131000';
@@ -174,6 +200,12 @@ cmds.push(new SlashCommandBuilder().setName('emojiadd').setDescription('Add all 
 cmds.push(new SlashCommandBuilder().setName('emojilist').setDescription('List emojis Crusader can access').toJSON());
 cmds.push(new SlashCommandBuilder().setName('promote').setDescription('Promote a member and announce it').addUserOption(o=>o.setName('user').setDescription('Member being promoted').setRequired(true)).addRoleOption(o=>o.setName('new_rank').setDescription('New rank role').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the promotion').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
 cmds.push(new SlashCommandBuilder().setName('infract').setDescription('Issue a staff infraction').addUserOption(o=>o.setName('user').setDescription('Staff member being infracted').setRequired(true)).addStringOption(o=>o.setName('type').setDescription('Infraction type').setRequired(true).addChoices({name:'Strike',value:'strike'},{name:'Warning',value:'warning'},{name:'Under investigation',value:'investigation'},{name:'Termination',value:'termination'},{name:'Blacklist',value:'blacklist'},{name:'Retirement',value:'retirement'})).addStringOption(o=>o.setName('reason').setDescription('Reason for the infraction').setRequired(true)).addStringOption(o=>o.setName('notes').setDescription('Optional additional notes')).toJSON());
+cmds.push(new SlashCommandBuilder().setName('erlc').setDescription('Manage the ER:LC private server')
+ .addSubcommand(sub=>sub.setName('admin').setDescription('Grant a player server administrator').addStringOption(o=>o.setName('player').setDescription('Roblox username').setRequired(true)))
+ .addSubcommand(sub=>sub.setName('mod').setDescription('Grant a player server moderator').addStringOption(o=>o.setName('player').setDescription('Roblox username').setRequired(true)))
+ .addSubcommand(sub=>sub.setName('kick').setDescription('Kick a player from the ER:LC server').addStringOption(o=>o.setName('player').setDescription('Roblox username').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the kick').setRequired(false)))
+ .addSubcommand(sub=>sub.setName('ban').setDescription('Ban a player from the ER:LC server').addStringOption(o=>o.setName('player').setDescription('Roblox username').setRequired(true)).addStringOption(o=>o.setName('reason').setDescription('Reason for the ban').setRequired(false)))
+ .toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssuvote').setDescription('Start an SSU session vote').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssustart').setDescription('Announce that an SSU session has started').toJSON());
 cmds.push(new SlashCommandBuilder().setName('ssd').setDescription('Announce a session shutdown').toJSON());
@@ -408,8 +440,23 @@ if(i.commandName==='ssd'){
   return i.reply({content:'Could not post the SSD announcement. Check the bot logs.',ephemeral:true}).catch(()=>{});
  }
 }
+if(i.commandName==='erlc'){
+ const action=i.options.getSubcommand();
+ const accessKey=({admin:'erlcAdmin',mod:'erlcMod',kick:'erlcKick',ban:'erlcBan'})[action];
+ if(!canRunCommand(mod,accessKey))return i.reply({content:'You don’t have access to this ER:LC command.',ephemeral:true});
+ const player=i.options.getString('player');
+ const reason=i.options.getString('reason')||'';
+ await i.deferReply({ephemeral:true});
+ try{
+  const command=await runErlcCommand(action,player,reason);
+  return i.editReply('ER:LC command submitted successfully: `'+command+'`.');
+ }catch(e){console.error('ER:LC '+action+' command failed:',e);return i.editReply('Could not complete the ER:LC command: '+String(e.message||'Unknown API error'));}
+}
 if(i.commandName==='ssustart'){
  if(!canRunCommand(mod,'ssustart'))return i.reply({content:'You don’t have access to that command.',ephemeral:true});
+ await i.deferReply({ephemeral:true});
+ let erlcStats=null,erlcStatsError=null;
+ try{erlcStats=await getErlcServerStats();}catch(e){erlcStatsError=e;console.error('Could not fetch ER:LC SSU statistics:',e);}
  const buildSsuStartComponents=(minutes)=>[{
   type:17,
   components:[
@@ -418,7 +465,7 @@ if(i.commandName==='ssustart'){
    {type:10,content:'## <:game:1580755091194126336> Session Start Up <:game:1580755091194126336>'},
    {type:9,components:[{type:10,content:'We’ve reached the required amount of votes, and the directive team has initiated a session! Join the game with the info below and have a fun RP! <:nycrp:1580753247864623187>'}],accessory:{type:2,style:5,label:'Server Link',emoji:{id:'1580755091194126336',name:'game',animated:false},url:'https://discohook.app/',disabled:true}},
    {type:14,spacing:2},
-   {type:10,content:'\`Online Players: 0\`\n\n\`Server Owner: null\`\n\n\`In Queue: 0\`'},
+   {type:10,content:'\\`Online Players: '+(erlcStats?erlcStats.online:'Unavailable')+'\\`\\n\\n\\`Server Owner: '+(erlcStats?erlcStats.owner:'Unavailable')+'\\`\\n\\n\\`In Queue: '+(erlcStats?erlcStats.queue:'Unavailable')+'\\`'},
    {type:14,spacing:2},
    {type:10,content:'<:announce:1580755094339584171> *Session up for '+minutes+' minutes*'}
   ]
@@ -427,14 +474,14 @@ if(i.commandName==='ssustart'){
   const startComponents=buildSsuStartComponents(0);
   await i.channel.send({content:'@here <@&1579170843039236127>',allowedMentions:{parse:['everyone'],roles:['1579170843039236127']}});
   const message=await i.channel.send({flags:MessageFlags.IsComponentsV2,components:startComponents});
-  await i.reply({content:'SSU start announcement posted. ERLC information is currently set to 0/null; no ERLC data is being fetched.',ephemeral:true});
+  await i.editReply('SSU start announcement posted.'+(erlcStatsError?' ER:LC statistics could not be loaded: '+String(erlcStatsError.message||'API error'):' ER:LC statistics loaded successfully.'));
   const startedAt=Date.now();
   const timer=setInterval(async()=>{
    const minutes=Math.floor((Date.now()-startedAt)/60000);
    try{await message.edit({components:buildSsuStartComponents(minutes)});}
    catch(e){console.error('Could not update SSU session duration:',e);clearInterval(timer);}
   },60000);
- }catch(e){console.error('SSU start announcement failed:',e);return i.reply({content:'Could not post the SSU start announcement. Check the bot logs.',ephemeral:true}).catch(()=>{});}
+ }catch(e){console.error('SSU start announcement failed:',e);return i.editReply('Could not post the SSU start announcement. Check the bot logs.').catch(()=>{});}
  return;
 }
 if(i.commandName==='ssuvote'){
