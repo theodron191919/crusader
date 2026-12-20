@@ -44,7 +44,7 @@ const COMMAND_ACCESS={
  ssd:ROLE_GROUPS.directive,
  erlcAdmin:ROLE_GROUPS.directive,
  erlcUnadmin:ROLE_GROUPS.directive,
- erlcMod:ROLE_GROUPS.directive,
+ erlcMod:ROLE_GROUPS.hr,
  erlcKick:ROLE_GROUPS.gameStaff,
  erlcBan:[...ROLE_GROUPS.hr,ROLES.admin],
  erlcBasic:ROLE_GROUPS.gameStaff
@@ -70,12 +70,12 @@ async function getErlcServerStats(){
  const players=Array.isArray(data.Players)?data.Players:[];
  const ownerId=String(data.OwnerId??'Unavailable');
  const ownerPlayer=players.find(p=>{const parts=String(p.Player||'').split(':');return parts.length>1&&parts[1]===ownerId;});
- return {online:Number(data.CurrentPlayers)||0,owner:ownerPlayer?String(ownerPlayer.Player).split(':')[0]:ownerId,queue:Array.isArray(data.Queue)?data.Queue.length:0};
+ return {online:Number(data.CurrentPlayers)||0,owner:ownerPlayer?String(ownerPlayer.Player).split(':')[0]:'ID '+ownerId,queue:Array.isArray(data.Queue)?data.Queue.length:0};
 }
 async function runErlcCommand(action,player,reason){
  const safePlayer=String(player||'').trim();
  if(!/^[A-Za-z0-9_]{3,20}$/.test(safePlayer))throw new Error('Enter a valid Roblox username (3–20 letters, numbers, or underscores).');
- const safeReason=String(reason||'').replace(/[\\r\\n]/g,' ').replace(/\\s+/g,' ').trim().slice(0,150);
+ const safeReason=String(reason||'').replace(/[\r\n]/g,' ').replace(/\s+/g,' ').trim().slice(0,150);
  const command=':'+action+' '+safePlayer+(['kick','ban'].includes(action)&&safeReason?' '+safeReason:'');
  const result=await erlcApiRequest('/v2/server/command','POST',{command});
  if(result.message&&result.message.toLowerCase()!=='success')throw new Error(result.message);
